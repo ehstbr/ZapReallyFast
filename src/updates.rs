@@ -11,6 +11,11 @@ pub use fastframe_update::{
 };
 use fastframe_update::{MacConfig, ReqwestTransport, UpdateConfig};
 
+/// Fork builds keep the original application identity but must not install
+/// upstream binaries over local modifications. Until a signed fork release
+/// channel is configured, updates are deliberately manual.
+pub const ENABLED: bool = false;
+
 /// ZapFast's releases and the names its installations have had.
 pub const CONFIG: UpdateConfig = UpdateConfig {
     // Cask and bundle names from before the rename. This also accepts
@@ -36,6 +41,11 @@ pub const CONFIG: UpdateConfig = UpdateConfig {
 
 /// An updater on the proxy-aware reqwest client.
 pub fn updater() -> anyhow::Result<Updater> {
+    if !ENABLED {
+        anyhow::bail!(
+            "Automatic updates are disabled in this fork; install a verified package manually"
+        );
+    }
     crate::proxy::https_ready();
     let mut builder = reqwest::blocking::Client::builder();
     if let Some(proxy) = crate::proxy::reqwest_proxy() {
@@ -56,7 +66,7 @@ mod tests {
     }
 
     #[test]
-    fn the_updater_starts_on_github() {
-        assert!(updater().unwrap().source().is_github());
+    fn the_updater_is_disabled() {
+        assert!(updater().is_err());
     }
 }
