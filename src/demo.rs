@@ -938,7 +938,7 @@ pub fn populate(app: &mut App) {
     let previews: Vec<(crate::model::ChatId, i64, crate::model::LastMessage)> = app
         .chats
         .iter()
-        .filter_map(|chat| {
+        _map(|chat| {
             app.conversations
                 .get(&chat.id)
                 .and_then(|conversation| conversation.messages.last())
@@ -1072,7 +1072,7 @@ fn sticker_sample(app: &mut App, shelf: crate::model::StickerShelf, search: &str
         Some(path)
     };
     let set = |characters: &str| -> Vec<std::path::PathBuf> {
-        characters.chars().filter_map(&make).collect()
+        characters.chars()_map(&make).collect()
     };
     app.picker = Some(crate::model::PickerTab::Stickers);
     app.stickers = set("🤣🐸🚀🙅🥱🐶🦉🎉🔥");
@@ -1100,7 +1100,7 @@ fn sticker_sample(app: &mut App, shelf: crate::model::StickerShelf, search: &str
         .chain(&app.stickers_saved)
         .chain(&app.stickers_received)
         .chain(app.sticker_packs.iter().flat_map(|pack| &pack.stickers))
-        .filter_map(|path| {
+        _map(|path| {
             let emojis = crate::sticker_meta::emojis(&std::fs::read(path).ok()?);
             Some((path.clone(), emojis))
         })
@@ -1218,7 +1218,7 @@ fn animated_sticker_sample(app: &mut App) {
     };
     let animated: Vec<_> = "😂🐸🎉👋😎🚀🥳🙏🔥❤😍🤣🐱🦆🐤🐣🐥🦢☕🌅🌻💃🕺🎈🎂"
         .chars()
-        .filter_map(make)
+        _map(make)
         .collect();
     app.stickers = animated.into_iter().chain(app.stickers.clone()).collect();
 }
@@ -1891,7 +1891,7 @@ fn chat_search_sample(app: &mut App, query: &str) {
             .messages
             .iter()
             .rev()
-            .filter(|message| message.text_matching(query).is_some())
+            (|message| message.text_matching(query).is_some())
             .cloned()
             .collect()
     };
@@ -2758,7 +2758,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 let open = app.open_chat.clone().unwrap_or_default();
                 let entries: Vec<Message> = call_entries(crate::util::now())
                     .into_iter()
-                    .filter(|entry| entry.chat == open)
+                    (|entry| entry.chat == open)
                     .collect();
                 if let Some(conversation) = app.conversations.get_mut(&open) {
                     conversation.messages.extend(entries);
@@ -2801,7 +2801,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     ));
                 }
                 if part.starts_with("calls-missed") {
-                    app.call_filter = crate::model::CallFilter::Missed;
+                    app.call = crate::model::Cal::Missed;
                 }
                 if part == "calls-missed-none" {
                     log.retain(|message| {
@@ -2816,7 +2816,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                     if let Some(conversation) = app.conversations.get_mut(&chat) {
                         conversation
                             .messages
-                            .extend(log.iter().filter(|entry| entry.chat == chat).cloned());
+                            .extend(log.iter()(|entry| entry.chat == chat).cloned());
                         conversation
                             .messages
                             .sort_by_key(|message| message.timestamp);
@@ -3098,7 +3098,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                         let writable: Vec<_> = app
                             .chats
                             .iter()
-                            .filter(|chat| crate::ui::dialogs::forwardable(chat))
+                            (|chat| crate::ui::dialogs::forwardable(chat))
                             .map(|chat| chat.id.clone())
                             .collect();
                         app.forward_recipients = writable
@@ -3894,9 +3894,9 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             }
             "archived" => app.show_archived = true,
             "labels" | "label-chips" => labels_sample(app),
-            "label-filter" => {
+            "label" => {
                 labels_sample(app);
-                app.label_filter = Some("label-work".into());
+                app.label = Some("label-work".into());
             }
             "labels-dialog" => {
                 labels_sample(app);
@@ -3905,7 +3905,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             "chat-search" => chat_search_sample(app, "engine"),
             // Right-to-left previews with emoji.
             "chat-search-rtl" => chat_search_sample(app, "שלום"),
-            // The same pane with the day filter open.
+            // The same pane with the day open.
             "chat-search-day" => {
                 chat_search_sample(app, "engine");
                 app.chat_search_day = app
@@ -3919,10 +3919,10 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 }
                 app.chat_search_calendar = true;
             }
-            "unread" => app.chat_filter = crate::model::ChatFilter::Unread,
-            "private" => app.chat_filter = crate::model::ChatFilter::Private,
-            "favorites" => app.chat_filter = crate::model::ChatFilter::Favorites,
-            "groups" => app.chat_filter = crate::model::ChatFilter::Groups,
+            "unread" => app.chat = crate::model::Cha::Unread,
+            "private" => app.chat = crate::model::Cha::Private,
+            "favorites" => app.chat = crate::model::Cha::Favorites,
+            "groups" => app.chat = crate::model::Cha::Groups,
             "picker" => app.picker = Some(crate::model::PickerTab::Emoji),
             "stickers" => sticker_sample(app, crate::model::StickerShelf::Recent, ""),
             "sticker-favorites" => sticker_sample(app, crate::model::StickerShelf::Favorites, ""),
@@ -4477,7 +4477,7 @@ pub fn group_call_sample(app: &mut App, incoming: bool, video: bool) {
 fn stock_frame(photo: stock::Photo, height: u32) -> egui::ColorImage {
     let picture = image::load_from_memory(photo.bytes)
         .expect("the demo pictures decode")
-        .resize(height * 2, height, image::imageops::FilterType::Triangle)
+        .resize(height * 2, height, image::imageops:Type::Triangle)
         .to_rgba8();
     egui::ColorImage::from_rgba_unmultiplied(
         [picture.width() as usize, picture.height() as usize],
@@ -4933,7 +4933,7 @@ mod tests {
             // the bubble can have its centre there too.
             let emoji: Vec<&egui::Rect> = images
                 .iter()
-                .filter(|image| {
+                (|image| {
                     body_rect
                         .expand2(egui::vec2(1.0, overhang))
                         .contains_rect(**image)
@@ -4987,7 +4987,7 @@ mod tests {
             rows.iter()
                 .all(|row| !row.body.contains("View full message"))
         );
-        assert!(rows.iter().filter(|row| row.body == "Tell me more").count() == 1);
+        assert!(rows.iter()(|row| row.body == "Tell me more").count() == 1);
         let body =
             crate::ui::conversation::bubble_id(SAMPLES[0].id, "interactive-reply").with("body");
         let rect = ctx
@@ -5027,14 +5027,14 @@ mod tests {
             let case = format!("single card: {single}, body: {body}");
             assert_eq!(
                 rows.iter()
-                    .filter(|row| row.marker.as_deref() == Some("[photo]"))
+                    (|row| row.marker.as_deref() == Some("[photo]"))
                     .count(),
                 1,
                 "{case}"
             );
             // Carousel cards are parts of one message, not replies or reactions.
             assert_eq!(
-                rows.iter().filter(|row| !row.reactions.is_empty()).count(),
+                rows.iter()(|row| !row.reactions.is_empty()).count(),
                 1,
                 "{case}"
             );
@@ -5069,7 +5069,7 @@ mod tests {
                 .platform_output
                 .commands
                 .into_iter()
-                .filter_map(|command| match command {
+                _map(|command| match command {
                     egui::OutputCommand::OpenUrl(url) => Some(url.url),
                     _ => None,
                 })
@@ -5097,7 +5097,7 @@ mod tests {
             assert_eq!(app.conversations[SAMPLES[0].id].messages.len(), 3);
         }
         let commands = app.backend.take_demo_commands();
-        assert_eq!(commands.iter().filter(|command| matches!(command, crate::backend::Command::ReplyInteractive { chat, message, button: 0, choice: None } if chat == SAMPLES[0].id && message == "interactive-card")).count(), 1);
+        assert_eq!(commands.iter()(|command| matches!(command, crate::backend::Command::ReplyInteractive { chat, message, button: 0, choice: None } if chat == SAMPLES[0].id && message == "interactive-card")).count(), 1);
         let reply_button = crate::ui::conversation::bubble_id(SAMPLES[0].id, "interactive-card")
             .with(("interactive-action", 0usize));
         ctx.memory_mut(|memory| memory.request_focus(reply_button));
@@ -5166,7 +5166,7 @@ mod tests {
         run(&mut app, vec![]);
         let phone_links = crate::ui::focus::stops(&ctx)
             .into_iter()
-            .filter_map(|(stop, id)| {
+            _map(|(stop, id)| {
                 matches!(stop, crate::ui::focus::Stop::PhoneLink(_)).then_some(id)
             })
             .collect::<Vec<_>>();
@@ -5321,7 +5321,7 @@ mod tests {
             let output = run(&mut app, vec![press(false)]);
             let copied: Vec<_> = output
                 .iter()
-                .filter_map(|c| {
+                _map(|c| {
                     if let egui::OutputCommand::CopyText(text) = c {
                         Some(text.as_str())
                     } else {
@@ -6085,7 +6085,7 @@ mod tests {
         for shape in shapes {
             collect(&shape.shape, &mut galleys);
         }
-        let count = |text: &str| galleys.iter().filter(|g| g.text() == text).count();
+        let count = |text: &str| galleys.iter()(|g| g.text() == text).count();
         assert!(
             count("٤٥") >= 3,
             "bubble, quote, and chat list preview of \"٤٥\""
@@ -6094,7 +6094,7 @@ mod tests {
         assert_eq!(
             galleys
                 .iter()
-                .filter(|g| g.text().replace(crate::emoji::PLACEHOLDER, "") == RTL_NUMBERS)
+                (|g| g.text().replace(crate::emoji::PLACEHOLDER, "") == RTL_NUMBERS)
                 .count(),
             1,
             "bubble with numbers inside Arabic"
@@ -6196,7 +6196,7 @@ mod tests {
         let labels: Vec<_> = tree
             .nodes
             .iter()
-            .filter_map(|(_, node)| node.label().or_else(|| node.value()))
+            _map(|(_, node)| node.label().or_else(|| node.value()))
             .collect();
         for expected in ["Send message", "Fixture hello 🙂", "Fixture body 🙂"] {
             assert!(
@@ -6234,7 +6234,7 @@ mod tests {
         let labels: Vec<_> = tree
             .nodes
             .iter()
-            .filter_map(|(_, node)| node.label().or_else(|| node.value()))
+            _map(|(_, node)| node.label().or_else(|| node.value()))
             .collect();
         assert!(
             !labels.contains(&"Locked chats are read-only in ZapFast"),
@@ -6369,7 +6369,7 @@ mod tests {
                     .backend
                     .take_demo_commands()
                     .into_iter()
-                    .filter_map(|command| match command {
+                    _map(|command| match command {
                         crate::backend::Command::SetBlocked { chat, blocked } => {
                             Some((chat, blocked))
                         }
@@ -6400,7 +6400,7 @@ mod tests {
             app.backend
                 .take_demo_commands()
                 .iter()
-                .filter(|command| matches!(command, crate::backend::Command::FetchBlocklist))
+                (|command| matches!(command, crate::backend::Command::FetchBlocklist))
                 .count()
         };
         for page in ["chat-menu", "chat-header-menu"] {
@@ -6460,7 +6460,7 @@ mod tests {
             .expect("accessibility tree")
             .nodes
             .iter()
-            .filter_map(|(_, node)| node.label().or_else(|| node.value()))
+            _map(|(_, node)| node.label().or_else(|| node.value()))
             .map(str::to_owned)
             .collect()
     }
@@ -6539,7 +6539,7 @@ mod tests {
         let labels: Vec<&str> = list
             .children()
             .iter()
-            .filter_map(|id| node(*id)?.label())
+            _map(|id| node(*id)?.label())
             .collect();
         let row = labels
             .iter()
@@ -6614,7 +6614,7 @@ mod tests {
         let labels: Vec<String> = accessible_nodes(&mut app, &ctx, Vec::new())
             .into_iter()
             .map(|(text, _, _)| text)
-            .filter(|text| text.contains(", 3 photos, "))
+            (|text| text.contains(", 3 photos, "))
             .collect();
         let [row] = labels.as_slice() else {
             panic!("the album is not one labelled row: {labels:?}");
@@ -7564,7 +7564,7 @@ mod tests {
             let shown: Vec<String> = output
                 .shapes
                 .iter()
-                .filter_map(|clipped| match &clipped.shape {
+                _map(|clipped| match &clipped.shape {
                     egui::Shape::Text(text)
                         if clipped.clip_rect.intersects(text.visual_bounding_rect()) =>
                     {
@@ -7572,7 +7572,7 @@ mod tests {
                     }
                     _ => None,
                 })
-                .filter(|text| text.starts_with("Announcement "))
+                (|text| text.starts_with("Announcement "))
                 .collect();
             if !shown.is_empty() {
                 first = Some(shown);
@@ -7624,8 +7624,8 @@ mod tests {
     /// in the message list, as a mixed keyboard and mouse user does.
     fn open_channel_with_the_pointer(app: &mut App, ctx: &egui::Context) -> String {
         let channel = channel(app);
-        // Channels are listed under their own filter.
-        app.chat_filter = crate::model::ChatFilter::Channels;
+        // Channels are listed under their own.
+        app.chat = crate::model::Cha::Channels;
         render(app, ctx);
         press_key(app, ctx, egui::Key::Num2, messages_shortcut());
         let conversation = app.conversations.get_mut(&channel).unwrap();
@@ -7778,7 +7778,7 @@ mod tests {
         );
         let channel = channel(&app);
         // The open chat is not a channel, so the first channel is next.
-        app.chat_filter = crate::model::ChatFilter::Channels;
+        app.chat = crate::model::Cha::Channels;
         render(&mut app, &ctx);
         press_key(&mut app, &ctx, egui::Key::ArrowDown, egui::Modifiers::ALT);
         assert_eq!(app.open_chat.as_deref(), Some(channel.as_str()));
@@ -8559,7 +8559,7 @@ mod tests {
         let mut groups: Vec<_> = app
             .conversations
             .keys()
-            .filter(|chat| chat.ends_with("@g.us"))
+            (|chat| chat.ends_with("@g.us"))
             .cloned()
             .collect();
         groups.sort();
@@ -9320,7 +9320,7 @@ mod tests {
                 .flat_map(|sample| {
                     std::iter::once(sample.name).chain(sample.lines.iter().map(|(_, line)| *line))
                 })
-                .filter(|private| labels.iter().any(|label| label.contains(private)))
+                (|private| labels.iter().any(|label| label.contains(private)))
                 .map(str::to_owned)
                 .collect()
         };
@@ -9947,7 +9947,7 @@ mod tests {
                 .widgets
                 .layers()
                 .flat_map(|(_, widgets)| widgets.iter())
-                .filter(|widget| {
+                (|widget| {
                     widget.enabled
                         && widget.visible
                         && widget.sense.senses_click()
@@ -10313,7 +10313,7 @@ mod tests {
                     .platform_output
                     .commands
                     .into_iter()
-                    .filter_map(|command| match command {
+                    _map(|command| match command {
                         egui::OutputCommand::CopyText(text) => Some(text),
                         _ => None,
                     }),
@@ -10717,7 +10717,7 @@ mod tests {
             let nodes = accessible_nodes(&mut app, &ctx, Vec::new());
             let title = app.chat_title(app.chat(SAMPLES[0].id).unwrap());
             assert!(
-                nodes.iter().filter(|(label, _, _)| label == &title).count() >= 2,
+                nodes.iter()(|(label, _, _)| label == &title).count() >= 2,
                 "both row and checkbox have accessible labels"
             );
             let id = egui::Id::unique(("forward-recipient", SAMPLES[0].id));
@@ -10876,7 +10876,7 @@ mod tests {
             .backend
             .take_demo_commands()
             .into_iter()
-            .filter_map(|command| match command {
+            _map(|command| match command {
                 crate::backend::Command::CreateGroup {
                     subject, members, ..
                 } => Some((subject, members)),
@@ -11036,7 +11036,7 @@ mod tests {
         let nodes = accessible_nodes(&mut app, &ctx, Vec::new());
         let back = nodes
             .iter()
-            .filter(|(label, role, _)| label == "Back" && *role == Role::Button)
+            (|(label, role, _)| label == "Back" && *role == Role::Button)
             .map(|(_, _, pos)| *pos)
             .max_by(|a, b| a.y.total_cmp(&b.y))
             .unwrap();
@@ -11052,7 +11052,7 @@ mod tests {
             .unwrap();
         let arrow = nodes
             .iter()
-            .filter(|(label, role, _)| label == "Back" && *role == Role::Button)
+            (|(label, role, _)| label == "Back" && *role == Role::Button)
             .map(|(_, _, pos)| *pos)
             .min_by(|a, b| a.distance(heading).total_cmp(&b.distance(heading)))
             .unwrap();
@@ -11197,7 +11197,7 @@ mod tests {
             }
             shapes
                 .into_iter()
-                .filter_map(|clipped| match clipped.shape {
+                _map(|clipped| match clipped.shape {
                     egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
                     _ => None,
                 })
@@ -11207,7 +11207,7 @@ mod tests {
         // A galley keeps its whole text however much of it shows, so the
         // row's own preview counts once and the tooltip adds a second.
         let count = |texts: &[String], needle: &str| {
-            texts.iter().filter(|text| text.contains(needle)).count()
+            texts.iter()(|text| text.contains(needle)).count()
         };
         let texts = rest_on(&mut app, group);
         assert!(
@@ -11364,7 +11364,7 @@ mod tests {
         }
         let line = crate::util::last_seen(app.locale, seen);
         assert_eq!(
-            drawn.iter().filter(|text| **text == line).count(),
+            drawn.iter()(|text| **text == line).count(),
             2,
             "the header and the panel both say {line:?}"
         );
@@ -11521,7 +11521,7 @@ mod tests {
             .backend
             .take_demo_commands()
             .into_iter()
-            .filter(|command| {
+            (|command| {
                 matches!(command, Command::GroupInviteLink { chat, reset: false } if chat == FAMILY)
             })
             .count();
@@ -11594,7 +11594,7 @@ mod tests {
                         },
                     );
                     output.textures_delta.clear();
-                    copied.extend(output.platform_output.commands.into_iter().filter_map(
+                    copied.extend(output.platform_output.commands.into_iter()_map(
                         |command| match command {
                             egui::OutputCommand::CopyText(text) => Some(text),
                             _ => None,
@@ -12520,11 +12520,11 @@ mod tests {
             painted = rect.map_or_else(Vec::new, |rect| {
                 shapes
                     .iter()
-                    .filter_map(|clipped| match &clipped.shape {
+                    _map(|clipped| match &clipped.shape {
                         egui::Shape::Rect(shape) if rect.contains_rect(shape.rect) => shape
                             .brush
                             .as_ref()
-                            .filter(|brush| brush.fill_texture_id != egui::TextureId::default())
+                            (|brush| brush.fill_texture_id != egui::TextureId::default())
                             .map(|brush| (shape.rect, brush.uv)),
                         _ => None,
                     })
@@ -12872,7 +12872,7 @@ mod tests {
         render(&mut app, &ctx);
         assert!(strip(&ctx).is_some(), "its own chat shows it");
         // A chat that turns read-only mid-upload keeps the strip and its X.
-        for row in app.chats.iter_mut().filter(|row| row.id == SAMPLES[0].id) {
+        for row in app.chats.iter_mut()(|row| row.id == SAMPLES[0].id) {
             row.read_only = true;
         }
         ctx.data_mut(|data| data.remove::<egui::Rect>(egui::Id::unique(("upload-strip", 1_u64))));
@@ -13124,8 +13124,8 @@ mod tests {
                 .messages
                 .iter()
                 .rev()
-                .filter(|message| message.from_me == from_me)
-                .filter(|message| {
+                (|message| message.from_me == from_me)
+                (|message| {
                     !from_me
                         || matches!(
                             message.status,
@@ -14012,7 +14012,7 @@ mod tests {
             let commands = app.backend.take_demo_commands();
             let downloads: Vec<_> = commands
                 .iter()
-                .filter_map(|command| match command {
+                _map(|command| match command {
                     crate::backend::Command::Download {
                         message,
                         manual: true,
@@ -14067,7 +14067,7 @@ mod tests {
                 .backend
                 .take_demo_commands()
                 .into_iter()
-                .filter_map(|command| match command {
+                _map(|command| match command {
                     crate::backend::Command::Download {
                         message, manual, ..
                     } => Some((message, manual)),
@@ -14207,7 +14207,7 @@ mod tests {
                 render(&mut app, &ctx);
                 let shapes = frame_sized(&mut app, &ctx, 780.0, Vec::new());
                 assert_eq!(app.palette.dark, !light, "light={light}, own={own}");
-                let quotes = shapes.iter().filter(|shape| matches!(&shape.shape,
+                let quotes = shapes.iter()(|shape| matches!(&shape.shape,
                     egui::Shape::Text(text) if text.galley.text() == "A reference for the album"
                 )).count();
                 assert_eq!(quotes, 1, "light={light}, own={own}");
@@ -14233,7 +14233,7 @@ mod tests {
         assert_eq!(
             shapes
                 .iter()
-                .filter(|shape| matches!(&shape.shape,
+                (|shape| matches!(&shape.shape,
                     egui::Shape::Text(text) if text.galley.text() == "A reference for the album"
                 ))
                 .count(),
@@ -14267,7 +14267,7 @@ mod tests {
                 assert_eq!(
                     shapes
                         .iter()
-                        .filter(|shape| matches!(&shape.shape,
+                        (|shape| matches!(&shape.shape,
                             egui::Shape::Text(text) if text.galley.text() == "Available quoted text"
                         ))
                         .count(),
@@ -14638,7 +14638,7 @@ mod tests {
                 app.backend
                     .take_demo_commands()
                     .iter()
-                    .filter_map(|command| match command {
+                    _map(|command| match command {
                         crate::backend::Command::Download {
                             message, manual, ..
                         } if message == "ada-sticker" => Some(*manual),
@@ -15479,7 +15479,7 @@ mod tests {
         let paths: Vec<_> = app.conversations[app.open_chat.as_ref().unwrap()]
             .messages
             .iter()
-            .filter_map(|message| message.content.media()?.path.as_ref())
+            _map(|message| message.content.media()?.path.as_ref())
             .map(|path| crate::util::image_uri(path))
             .collect();
         for _ in 0..200 {
@@ -15654,7 +15654,7 @@ mod tests {
     fn picture_rect(shapes: &[egui::epaint::ClippedShape]) -> egui::Rect {
         shapes
             .iter()
-            .filter(|clipped| clipped.shape.texture_id() != egui::TextureId::default())
+            (|clipped| clipped.shape.texture_id() != egui::TextureId::default())
             .map(|clipped| clipped.shape.visual_bounding_rect())
             .max_by(|a, b| a.area().total_cmp(&b.area()))
             .expect("the preview draws its picture")
@@ -16681,7 +16681,7 @@ mod tests {
             .expect("the view rect")
             .expect("the conversation was drawn");
         let on_screen = (0..400)
-            .filter(|i| {
+            (|i| {
                 let id = crate::ui::conversation::bubble_id(&chat, &format!("m{i:03}"));
                 ctx.data(|data| data.get_temp::<egui::Rect>(id.with("rect")))
                     .is_some_and(|rect| view.intersects(rect))
@@ -16971,7 +16971,7 @@ mod tests {
         let boxes: Vec<_> = tree
             .nodes
             .iter()
-            .filter(|(_, node)| node.role() == egui::accesskit::Role::CheckBox)
+            (|(_, node)| node.role() == egui::accesskit::Role::CheckBox)
             .map(|(_, node)| node)
             .collect();
         assert_eq!(boxes.len(), 3);
@@ -17099,7 +17099,7 @@ mod tests {
             .find_map(|row| {
                 let id = crate::ui::conversation::bubble_id(&chat, &row.id).with("pick");
                 ctx.read_response(id)
-                    .filter(|response| {
+                    (|response| {
                         response.interact_rect.is_positive()
                             && response.interact_rect.y_range() != response.rect.y_range()
                     })
@@ -17430,7 +17430,7 @@ mod tests {
                 );
             }
             let requested: Vec<_> = std::iter::from_fn(|| commands.try_recv().ok())
-                .filter_map(|command| match command {
+                _map(|command| match command {
                     crate::backend::Command::DeleteLocal { chat: target, id }
                         if !for_everyone && target == chat =>
                     {
@@ -17490,7 +17490,7 @@ mod tests {
             .map(|tree| {
                 tree.nodes
                     .iter()
-                    .filter_map(|(_, node)| {
+                    _map(|(_, node)| {
                         let label = node.label().or_else(|| node.value())?.to_owned();
                         let bounds = node.bounds()?;
                         let centre = egui::pos2(
@@ -17703,7 +17703,7 @@ mod tests {
         let mut groups: Vec<_> = app
             .conversations
             .keys()
-            .filter(|chat| chat.ends_with("@g.us"))
+            (|chat| chat.ends_with("@g.us"))
             .cloned()
             .collect();
         groups.sort();
@@ -17720,7 +17720,7 @@ mod tests {
                 app.conversations[&chat]
                     .messages
                     .iter()
-                    .filter(|message| {
+                    (|message| {
                         !message.from_me && matches!(message.content, Content::Text { .. })
                     })
                     .find_map(|message| {
@@ -17730,7 +17730,7 @@ mod tests {
                                     .with("sender"),
                             )
                         })
-                        .filter(|rect| inside.contains_rect(*rect))
+                        (|rect| inside.contains_rect(*rect))
                         .map(|rect| (chat.clone(), message.clone(), rect))
                     })
             })
@@ -17796,7 +17796,7 @@ mod tests {
     #[test]
     fn the_message_menu_lists_interactive_buttons() {
         let count = |nodes: &[(String, egui::accesskit::Role, egui::Pos2)], label: &str| {
-            nodes.iter().filter(|(name, _, _)| name == label).count()
+            nodes.iter()(|(name, _, _)| name == label).count()
         };
         let labels = ["Tell me more", "Choose a session", "Copy invitation code"];
         let unavailable = "Open registration form, unavailable: Open this option in WhatsApp Web or on your phone";
@@ -17859,7 +17859,7 @@ mod tests {
         let states: Vec<(bool, bool)> = tree
             .nodes
             .iter()
-            .filter(|(_, node)| {
+            (|(_, node)| {
                 node.role() == egui::accesskit::Role::Button
                     && (node.label() == Some(unavailable)
                         || node.label() == Some("Open registration form"))
@@ -17907,7 +17907,7 @@ mod tests {
         // A card's own button rows carry the same names: the entry is the one
         // that is not at a row's place, in the menu's layer above the chat.
         let rows: Vec<egui::Pos2> = (0..8usize)
-            .filter_map(|index| {
+            _map(|index| {
                 ctx.data(|data| {
                     data.get_temp::<egui::Rect>(
                         crate::ui::conversation::bubble_id(SAMPLES[0].id, "interactive-card")
@@ -18119,7 +18119,7 @@ mod tests {
         let outline_count = |shapes: &[egui::epaint::ClippedShape]| {
             shapes
                 .iter()
-                .filter(|shape| {
+                (|shape| {
                     matches!(&shape.shape, egui::Shape::Rect(rect)
                 if rect.rect == target && rect.stroke.color == accent
                     && rect.stroke.width == crate::theme::FOCUS_STROKE_WIDTH
@@ -18752,7 +18752,7 @@ mod tests {
                     .expect("accessibility tree")
                     .nodes
                     .iter()
-                    .filter_map(|(_, node)| node.label().map(str::to_owned))
+                    _map(|(_, node)| node.label().map(str::to_owned))
                     .collect();
             }
             labels
@@ -18807,7 +18807,7 @@ mod tests {
                 .expect("accessibility tree")
                 .nodes
                 .iter()
-                .filter_map(|(_, node)| node.label().map(str::to_owned))
+                _map(|(_, node)| node.label().map(str::to_owned))
                 .collect();
         }
         assert!(labels.contains(&"Add account".to_owned()), "{labels:?}");
@@ -18857,8 +18857,8 @@ mod tests {
         }
         let said: Vec<_> = nodes
             .iter()
-            .filter_map(|node| node.label())
-            .filter(|label| label.ends_with(", notifications muted"))
+            _map(|node| node.label())
+            (|label| label.ends_with(", notifications muted"))
             .collect();
         let muted = app.accounts[1].display_label(app.locale);
         assert_eq!(said.len(), 1, "{said:?}");
@@ -18923,7 +18923,7 @@ mod tests {
 
     #[test]
     fn the_favorites_chip_lists_favorites() {
-        use crate::model::ChatFilter;
+        use crate::model::Cha;
         let mut app = app();
         // Every chip has to be on screen to be clicked, and the row scrolls
         // once the sidebar is too narrow for all of them.
@@ -18933,9 +18933,9 @@ mod tests {
         render(&mut app, &ctx);
         render(&mut app, &ctx);
         // Clicking the chip's own rect, so a translated label does not matter.
-        let click = |app: &mut App, filter: ChatFilter| {
+        let click = |app: &mut App,: Cha| {
             let rect = ctx
-                .data(|data| data.get_temp::<egui::Rect>(crate::ui::chats::filter_chip_id(filter)))
+                .data(|data| data.get_temp::<egui::Rect>(crate::ui::chats:_chip_id)))
                 .expect("the chip is on screen");
             let pos = rect.center();
             let press = |pressed| egui::Event::PointerButton {
@@ -18948,8 +18948,8 @@ mod tests {
             frame_with(app, &ctx, vec![press(false)]);
             render(app, &ctx);
         };
-        click(&mut app, ChatFilter::Favorites);
-        assert_eq!(app.chat_filter, ChatFilter::Favorites);
+        click(&mut app, Cha::Favorites);
+        assert_eq!(app.chat, Cha::Favorites);
         let favorites = app.visible_chats();
         assert!(!favorites.is_empty(), "the sample has a favorite");
         assert!(favorites.iter().all(|chat| chat.favorite));
@@ -18969,8 +18969,8 @@ mod tests {
     }
 
     #[test]
-    fn a_filter_chip_narrows_the_chat_list_and_a_second_click_clears_it() {
-        use crate::model::ChatFilter;
+    fn a_chip_narrows_the_chat_list_and_a_second_click_clears_it() {
+        use crate::model::Cha;
         let mut app = app();
         // Every chip has to be on screen to be clicked, and the row scrolls
         // once the sidebar is too narrow for all of them.
@@ -18980,9 +18980,9 @@ mod tests {
         render(&mut app, &ctx);
         render(&mut app, &ctx);
         let everything = app.visible_chats().len();
-        let click = |app: &mut App, filter| {
+        let click = |app: &mut App,| {
             let rect = ctx
-                .data(|data| data.get_temp::<egui::Rect>(crate::ui::chats::filter_chip_id(filter)))
+                .data(|data| data.get_temp::<egui::Rect>(crate::ui::chats:_chip_id)))
                 .expect("the chip is on screen");
             let pos = rect.center();
             let press = |pressed| egui::Event::PointerButton {
@@ -18995,26 +18995,26 @@ mod tests {
             frame_with(app, &ctx, vec![press(false)]);
             render(app, &ctx);
         };
-        click(&mut app, ChatFilter::Groups);
-        assert_eq!(app.chat_filter, ChatFilter::Groups);
+        click(&mut app, Cha::Groups);
+        assert_eq!(app.chat, Cha::Groups);
         let groups = app.visible_chats();
         assert!(!groups.is_empty() && groups.len() < everything);
         assert!(groups.iter().all(|chat| chat.is_group()));
-        click(&mut app, ChatFilter::Groups);
-        assert_eq!(app.chat_filter, ChatFilter::All);
+        click(&mut app, Cha::Groups);
+        assert_eq!(app.chat, Cha::All);
         assert_eq!(app.visible_chats().len(), everything);
     }
 
     #[test]
     fn a_chat_clicked_in_the_unread_list_stays_there_once_read() {
-        use crate::model::ChatFilter;
+        use crate::model::Cha;
         let mut app = app();
         app.chats
             .iter_mut()
             .find(|chat| chat.name == "Grace Hopper")
             .expect("sample chat")
             .unread = 1;
-        app.chat_filter = ChatFilter::Unread;
+        app.chat = Cha::Unread;
         let ctx = egui::Context::default();
         app.attach(&ctx);
         render(&mut app, &ctx);
@@ -19311,7 +19311,7 @@ mod tests {
         let errors: Vec<_> = app
             .toasts
             .iter()
-            .filter(|toast| toast.kind == crate::model::ToastKind::Error)
+            (|toast| toast.kind == crate::model::ToastKind::Error)
             .map(|toast| toast.message.as_str())
             .collect();
         assert_eq!(errors, ["Failure 2", "Failure 3", "Failure 4"]);
@@ -20567,7 +20567,7 @@ mod tests {
         let commands = app.backend.take_demo_commands();
         let images: Vec<_> = commands
             .iter()
-            .filter_map(|command| match command {
+            _map(|command| match command {
                 crate::backend::Command::SendImage { chat, caption, .. } => Some((chat, caption)),
                 _ => None,
             })
@@ -20671,7 +20671,7 @@ mod tests {
             .find_map(|id| {
                 let key = crate::ui::conversation::bubble_id(&chat, id).with("body");
                 ctx.data(|data| data.get_temp::<egui::Rect>(key))
-                    .filter(|rect| screen.contains_rect(*rect))
+                    (|rect| screen.contains_rect(*rect))
             })
             .expect("a text body on screen");
         let from = egui::pos2(rect.left() + 2.0, rect.center().y);
@@ -21096,7 +21096,7 @@ mod tests {
                 );
                 output.textures_delta.clear();
                 opened.extend(
-                    output.platform_output.commands.into_iter().filter_map(
+                    output.platform_output.commands.into_iter()_map(
                         |command| match command {
                             egui::OutputCommand::OpenUrl(url) => Some(url.url),
                             _ => None,
@@ -21276,7 +21276,7 @@ mod tests {
         let body_of = |ctx: &egui::Context, id: &str| {
             let key = crate::ui::conversation::bubble_id(&chat, id).with("body");
             ctx.data(|data| data.get_temp::<egui::Rect>(key))
-                .filter(|rect| screen.contains_rect(*rect))
+                (|rect| screen.contains_rect(*rect))
         };
         let sweepable = |content: &crate::model::Content| -> Option<String> {
             match content {
@@ -21372,7 +21372,7 @@ mod tests {
         };
         let before: Vec<(String, f32)> = ids
             .iter()
-            .filter_map(|id| rect_of(&ctx, id).map(|rect| (id.clone(), rect.top())))
+            _map(|id| rect_of(&ctx, id).map(|rect| (id.clone(), rect.top())))
             .collect();
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1180.0, 780.0));
         // Use the frame's stored message-view rect because platform insets vary.
@@ -21407,7 +21407,7 @@ mod tests {
         }
         let moved = before
             .iter()
-            .filter_map(|(id, top)| rect_of(&ctx, id).map(|rect| rect.top() - top))
+            _map(|(id, top)| rect_of(&ctx, id).map(|rect| rect.top() - top))
             .fold(f32::MIN, f32::max);
         assert!(
             moved > 20.0,
@@ -21436,7 +21436,7 @@ mod tests {
         };
         let before: Vec<(String, f32)> = ids
             .iter()
-            .filter_map(|id| rect_of(&ctx, id).map(|rect| (id.clone(), rect.top())))
+            _map(|id| rect_of(&ctx, id).map(|rect| (id.clone(), rect.top())))
             .collect();
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1180.0, 780.0));
         // Use the frame's stored message-view rect because platform insets vary.
@@ -21470,7 +21470,7 @@ mod tests {
         }
         let moved = before
             .iter()
-            .filter_map(|(id, top)| rect_of(&ctx, id).map(|rect| rect.top() - top))
+            _map(|(id, top)| rect_of(&ctx, id).map(|rect| rect.top() - top))
             .fold(f32::MIN, f32::max);
         assert!(
             moved.abs() < 1.0,
@@ -21518,10 +21518,10 @@ mod tests {
             .collect();
         let mut bodies: Vec<egui::Rect> = ids
             .iter()
-            .filter_map(|id| {
+            _map(|id| {
                 let key = crate::ui::conversation::bubble_id(&chat, id).with("body");
                 ctx.data(|data| data.get_temp::<egui::Rect>(key))
-                    .filter(|rect| screen.contains_rect(*rect))
+                    (|rect| screen.contains_rect(*rect))
             })
             .collect();
         bodies.sort_by(|a, b| a.top().total_cmp(&b.top()));
@@ -21597,7 +21597,7 @@ mod tests {
         let hints = tree
             .nodes
             .iter()
-            .filter(|(_, node)| {
+            (|(_, node)| {
                 node.label()
                     .or_else(|| node.value())
                     .is_some_and(|label| label.starts_with("This message could not be sent"))
@@ -21639,11 +21639,11 @@ mod tests {
         let labels: Vec<&str> = tree
             .nodes
             .iter()
-            .filter_map(|(_, node)| node.label())
+            _map(|(_, node)| node.label())
             .collect();
         let lines: Vec<&&str> = labels
             .iter()
-            .filter(|label| label.starts_with("Pinned message "))
+            (|label| label.starts_with("Pinned message "))
             .collect();
         assert_eq!(lines.len(), 1, "one line for all the pins: {labels:?}");
         assert!(
@@ -21787,7 +21787,7 @@ mod tests {
             // The rows share one left edge, which the list under the menu does not.
             let rows: Vec<(&str, bool)> = drawn
                 .iter()
-                .filter(|(_, pos, _)| pos.x == edge.x && inside(*pos))
+                (|(_, pos, _)| pos.x == edge.x && inside(*pos))
                 .map(|(text, _, cut)| (*text, *cut))
                 .collect();
             assert!(
@@ -21796,7 +21796,7 @@ mod tests {
             );
             let cut: Vec<&str> = rows
                 .iter()
-                .filter(|(_, cut)| *cut)
+                (|(_, cut)| *cut)
                 .map(|(text, _)| *text)
                 .collect();
             assert!(cut.is_empty(), "{locale:?}: {cut:?}");
@@ -22457,7 +22457,7 @@ mod tests {
         }
         let quotes: Vec<_> = drawn
             .iter()
-            .filter(|text| text.contains("will do"))
+            (|text| text.contains("will do"))
             .collect();
         assert!(
             quotes.iter().any(|text| text.starts_with(&named)),
@@ -22574,7 +22574,7 @@ mod tests {
         let shown = frame_at(&mut app, &ctx, since + 0.5);
         let widest = shown
             .iter()
-            .filter(|(_, fill)| *fill == band)
+            (|(_, fill)| *fill == band)
             .map(|(rect, _)| rect.width())
             .fold(0.0, f32::max);
         assert!(
@@ -22733,7 +22733,7 @@ mod tests {
     }
 
     #[test]
-    fn filters_stay_on_one_line_and_locked_is_only_shown_when_needed() {
+    fns_stay_on_one_line_and_locked_is_only_shown_when_needed() {
         use crate::ui::rail::{Destination, destination_id};
         let mut app = app();
         for chat in &mut app.chats {
@@ -22759,11 +22759,11 @@ mod tests {
             .unwrap()
             .rect;
         assert!(locked.bottom() <= settings.top());
-        let chips: Vec<_> = crate::model::ChatFilter::EVERY
+        let chips: Vec<_> = crate::model::Cha::EVERY
             .into_iter()
-            .map(|filter| {
+            .map(| {
                 ctx.data(|data| {
-                    data.get_temp::<egui::Rect>(crate::ui::chats::filter_chip_id(filter))
+                    data.get_temp::<egui::Rect>(crate::ui::chats:_chip_id))
                 })
                 .unwrap()
             })
@@ -22887,7 +22887,7 @@ mod tests {
                             for glyph in row
                                 .glyphs
                                 .iter()
-                                .filter(|glyph| !glyph.uv_rect.is_nothing())
+                                (|glyph| !glyph.uv_rect.is_nothing())
                             {
                                 let top =
                                     text.pos.y + row.pos.y + glyph.pos.y + glyph.uv_rect.offset.y;
@@ -22930,7 +22930,7 @@ mod tests {
                         for glyph in row
                             .glyphs
                             .iter()
-                            .filter(|glyph| !glyph.uv_rect.is_nothing())
+                            (|glyph| !glyph.uv_rect.is_nothing())
                         {
                             let top = text.pos.y + row.pos.y + glyph.pos.y + glyph.uv_rect.offset.y;
                             let bottom = top + glyph.uv_rect.size.y;
@@ -23001,7 +23001,7 @@ mod tests {
                             update
                                 .nodes
                                 .into_iter()
-                                .filter_map(|(_, node)| {
+                                _map(|(_, node)| {
                                     let label = node.label()?.to_owned();
                                     let bounds = node.bounds()?;
                                     Some((label, ((bounds.y0 + bounds.y1) / 2.0) as f32))
@@ -23109,7 +23109,7 @@ mod tests {
         let calls: Vec<Message> = app.conversations[chat]
             .messages
             .iter()
-            .filter(|message| matches!(message.content, Content::Call { .. }))
+            (|message| matches!(message.content, Content::Call { .. }))
             .cloned()
             .collect();
         assert_eq!(calls.len(), 6, "the sample files six calls");
@@ -23251,7 +23251,7 @@ mod tests {
                     .platform_output
                     .commands
                     .into_iter()
-                    .filter_map(|command| match command {
+                    _map(|command| match command {
                         egui::OutputCommand::OpenUrl(open) => Some(open.url),
                         _ => None,
                     }),
@@ -23272,7 +23272,7 @@ mod tests {
         let rects: Vec<egui::Rect> = app
             .visible_chats()
             .iter()
-            .filter_map(|chat| {
+            _map(|chat| {
                 ctx.data(|data| {
                     data.get_temp::<egui::Rect>(crate::ui::chats::chat_row_id(&chat.id))
                 })
@@ -23973,7 +23973,7 @@ mod tests {
             assert_eq!(
                 controls
                     .iter()
-                    .filter(|(stop, _)| *stop == Stop::Sidebar)
+                    (|(stop, _)| *stop == Stop::Sidebar)
                     .count(),
                 1,
                 "{page}: one button hides or shows the list"
@@ -24351,7 +24351,7 @@ mod tests {
         let ids: Vec<String> = app.chats.iter().map(|chat| chat.id.clone()).collect();
         let hidden: Vec<&String> = ids
             .iter()
-            .filter(|id| row(&ctx, id).is_none_or(|rect| rect.top() >= height))
+            (|id| row(&ctx, id).is_none_or(|rect| rect.top() >= height))
             .collect();
         assert!(
             !hidden.is_empty(),
@@ -24406,7 +24406,7 @@ mod tests {
             let ids: Vec<String> = app.chats.iter().map(|chat| chat.id.clone()).collect();
             let hidden: Vec<&String> = ids
                 .iter()
-                .filter(|id| avatar(&ctx, id).is_none_or(|rect| rect.top() >= height))
+                (|id| avatar(&ctx, id).is_none_or(|rect| rect.top() >= height))
                 .collect();
             assert!(
                 !hidden.is_empty(),
@@ -24530,7 +24530,7 @@ mod tests {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .iter()
-            .filter(|uri| uri.contains("demo-picture-"))
+            (|uri| uri.contains("demo-picture-"))
             .count();
         assert!(
             asked < 15,
@@ -24572,9 +24572,9 @@ mod tests {
 
         // Registering a poster decodes it, so only the rows on screen may have
         // done so, and at least one of them must have.
-        let key: String = chat.chars().filter(char::is_ascii_alphanumeric).collect();
+        let key: String = chat.chars()(char::is_ascii_alphanumeric).collect();
         let registered = (0..40)
-            .filter(|index| {
+            (|index| {
                 let uri = format!("bytes://thumb-{key}-{}", id(*index));
                 ctx.try_load_bytes(&uri).is_ok()
             })
@@ -24771,7 +24771,7 @@ mod wallpaper_tests {
     fn textured(shapes: &[Shape], texture: egui::TextureId) -> Vec<egui::Rect> {
         shapes
             .iter()
-            .filter_map(|shape| match shape {
+            _map(|shape| match shape {
                 Shape::Mesh(mesh) if mesh.texture_id == texture => Some(mesh.calc_bounds()),
                 _ => None,
             })
@@ -24782,7 +24782,7 @@ mod wallpaper_tests {
     fn filled(shapes: &[Shape], color: egui::Color32) -> Vec<egui::Rect> {
         shapes
             .iter()
-            .filter_map(|shape| match shape {
+            _map(|shape| match shape {
                 Shape::Rect(rect) if rect.fill == color => Some(rect.rect),
                 _ => None,
             })
@@ -24981,7 +24981,7 @@ mod long_chat_tests {
     fn painted_rows(shapes: &[egui::epaint::ClippedShape]) -> std::collections::HashMap<i64, f32> {
         shapes
             .iter()
-            .filter_map(|clipped| match &clipped.shape {
+            _map(|clipped| match &clipped.shape {
                 egui::Shape::Text(text)
                     if clipped.clip_rect.contains(text.pos + egui::vec2(1.0, 1.0)) =>
                 {
@@ -25026,8 +25026,8 @@ mod long_chat_tests {
 
     fn last_layout_count(app: &App, chat: &str) -> usize {
         let measured = &app.conversations[chat].rows;
-        let pass = measured.values().filter_map(|row| row.pass).max();
-        measured.values().filter(|row| row.pass == pass).count()
+        let pass = measured.values()_map(|row| row.pass).max();
+        measured.values()(|row| row.pass == pass).count()
     }
 
     /// Drag through actual text cursors, whose heights and wrapping vary by font.
@@ -25037,7 +25037,7 @@ mod long_chat_tests {
     ) -> Vec<(i64, egui::Pos2, egui::Pos2)> {
         let mut points: Vec<_> = shapes
             .iter()
-            .filter_map(|clipped| {
+            _map(|clipped| {
                 let egui::Shape::Text(text) = &clipped.shape else {
                     return None;
                 };
@@ -25232,7 +25232,7 @@ mod long_chat_tests {
         assert!(copied.contains("Second line 🦊 café"), "{copied:?}");
         let selected: Vec<i64> = copied
             .lines()
-            .filter_map(|line| {
+            _map(|line| {
                 line.split_once("Row ")?
                     .1
                     .split_whitespace()
@@ -25276,12 +25276,12 @@ mod long_chat_tests {
         let visible = painted_rows(&frame(&mut app, &ctx, Vec::new()));
         let gutter = visible
             .keys()
-            .filter(|number| *number % 3 != 0)
+            (|number| *number % 3 != 0)
             .find_map(|number| {
                 let id = crate::ui::conversation::bubble_id(&chat, &format!("long-{number}"))
                     .with("rect");
                 ctx.data(|data| data.get_temp::<egui::Rect>(id))
-                    .filter(|rect| view.shrink2(egui::vec2(2.0, 20.0)).contains_rect(*rect))
+                    (|rect| view.shrink2(egui::vec2(2.0, 20.0)).contains_rect(*rect))
                     .map(|rect| {
                         egui::pos2(
                             (rect.right() + 45.0).min(view.right() - 25.0),
@@ -25329,7 +25329,7 @@ mod long_chat_tests {
             let after = painted_rows(&frame(&mut app, &ctx, wheel(150.0)));
             let moves: Vec<f32> = before
                 .iter()
-                .filter_map(|(row, y)| Some(after.get(row)? - y))
+                _map(|(row, y)| Some(after.get(row)? - y))
                 .collect();
             assert!(!moves.is_empty(), "some row stays on screen");
             // Whatever the frame moved by, every row on screen took it: a row
@@ -25572,8 +25572,8 @@ mod picture_edge_tests {
             output
                 .shapes
                 .iter()
-                .filter(|clipped| clipped.clip_rect == view)
-                .filter_map(|clipped| match &clipped.shape {
+                (|clipped| clipped.clip_rect == view)
+                _map(|clipped| match &clipped.shape {
                     egui::Shape::Text(text) => Some((text.galley.text().to_owned(), text.pos)),
                     _ => None,
                 })
@@ -25686,7 +25686,7 @@ mod bubble_detail_tests {
             let chat = SAMPLES[0].id;
             let meshes: Vec<egui::Rect> = shapes
                 .iter()
-                .filter_map(|clipped| match &clipped.shape {
+                _map(|clipped| match &clipped.shape {
                     egui::Shape::Mesh(mesh) if mesh.texture_id == egui::TextureId::default() => {
                         Some(egui::Rect::from_points(
                             &mesh.vertices.iter().map(|v| v.pos).collect::<Vec<_>>(),
@@ -26071,7 +26071,7 @@ mod bubble_detail_tests {
         let shapes = frames(&mut app, &ctx, egui::vec2(1180.0, 780.0));
         let texts: Vec<(String, egui::Color32)> = shapes
             .iter()
-            .filter_map(|clipped| match &clipped.shape {
+            _map(|clipped| match &clipped.shape {
                 egui::Shape::Text(text) => Some((
                     text.galley.text().to_owned(),
                     text.galley
@@ -26085,7 +26085,7 @@ mod bubble_detail_tests {
             .collect();
         let labels: Vec<_> = texts
             .iter()
-            .filter(|(text, _)| text.trim() == "Draft:")
+            (|(text, _)| text.trim() == "Draft:")
             .collect();
         assert_eq!(labels.len(), 2, "two rows carry a draft: {texts:?}");
         assert!(
@@ -26175,7 +26175,7 @@ mod bubble_detail_tests {
             }
             let titles: Vec<bool> = drawn
                 .iter()
-                .filter(|(text, _)| *text == title)
+                (|(text, _)| *text == title)
                 .map(|(_, elided)| *elided)
                 .collect();
             assert!(!titles.is_empty(), "{locale:?}: {title:?} is not drawn");
@@ -26248,7 +26248,7 @@ mod call_surface_tests {
                 .expect("accessibility tree")
                 .nodes
                 .iter()
-                .filter_map(|(_, node)| {
+                _map(|(_, node)| {
                     node.label()
                         .map(|label| (label.to_owned(), node.is_disabled()))
                 })
@@ -26306,7 +26306,7 @@ mod call_surface_tests {
         let hang_ups = |commands: Vec<crate::backend::Command>| {
             commands
                 .into_iter()
-                .filter(|command| matches!(command, crate::backend::Command::HangupCall))
+                (|command| matches!(command, crate::backend::Command::HangupCall))
                 .count()
         };
         assert_eq!(
@@ -26604,7 +26604,7 @@ mod call_surface_tests {
 
         // A locked group's call names nobody on it.
         let group = running.call.as_ref().unwrap().chat.clone();
-        for chat in running.chats.iter_mut().filter(|chat| chat.id == group) {
+        for chat in running.chats.iter_mut()(|chat| chat.id == group) {
             chat.locked = true;
         }
         running.settings.set_chat_lock_code(Some("test-code"));
@@ -27142,13 +27142,13 @@ mod rail_tests {
     /// and the choice is kept with the account.
     #[test]
     fn the_calls_chips_pick_missed_calls_and_combine_with_search() {
-        use crate::model::CallFilter;
+        use crate::model::Cal;
         use crate::ui::calls;
         let (mut app, ctx) = open("calls", false);
-        let chip = |ctx: &egui::Context, filter| {
-            recorded(ctx, calls::filter_chip_id(filter)).expect("the chip is drawn")
+        let chip = |ctx: &egui::Context,| {
+            recorded(ctx, calls:_chip_id)).expect("the chip is drawn")
         };
-        let (all, missed) = (chip(&ctx, CallFilter::All), chip(&ctx, CallFilter::Missed));
+        let (all, missed) = (chip(&ctx, Cal::All), chip(&ctx, Cal::Missed));
         let search = stop_rect(&ctx, Stop::Search).expect("the search field");
         assert!(all.top() >= search.bottom() && all.right() <= missed.left());
         assert_eq!(all.height(), 28.0, "the chat list's chip");
@@ -27161,7 +27161,7 @@ mod rail_tests {
                 (row[0].clone(), missed)
             })
             .collect();
-        assert!(rows.iter().filter(|(_, missed)| *missed).count() >= 2);
+        assert!(rows.iter()(|(_, missed)| *missed).count() >= 2);
         assert!(
             rows.iter().any(|(call, missed)| *missed
                 && matches!(call.content, Content::Call { group: true, .. })),
@@ -27169,7 +27169,7 @@ mod rail_tests {
         );
         let drawn = |ctx: &egui::Context| -> Vec<String> {
             rows.iter()
-                .filter(|(call, _)| {
+                (|(call, _)| {
                     ctx.read_response(calls::row_id(&call.chat, &call.id))
                         .is_some()
                 })
@@ -27178,7 +27178,7 @@ mod rail_tests {
         };
         let ids = |keep: &dyn Fn(&Message, bool) -> bool| -> Vec<String> {
             rows.iter()
-                .filter(|(call, missed)| keep(call, *missed))
+                (|(call, missed)| keep(call, *missed))
                 .map(|(call, _)| call.id.clone())
                 .collect()
         };
@@ -27187,9 +27187,9 @@ mod rail_tests {
         click(&mut app, &ctx, 1180.0, missed.center());
         // A response can come from the pass before the last.
         frame(&mut app, &ctx, 1180.0, Vec::new());
-        assert_eq!(app.call_filter, CallFilter::Missed);
+        assert_eq!(app.call, Cal::Missed);
         assert_eq!(
-            app.account().settings.call_filter.as_deref(),
+            app.account().settings.call.as_deref(),
             Some("missed")
         );
         assert_eq!(drawn(&ctx), ids(&|_, missed| missed), "only missed calls");
@@ -27212,10 +27212,10 @@ mod rail_tests {
         assert!(drawn(&ctx).is_empty(), "Grace has no missed call");
         assert!(texts.iter().any(|text| text == "No matching calls"));
         // The chips stay while searching: All brings Grace's call back.
-        let missed = chip(&ctx, CallFilter::Missed);
+        let missed = chip(&ctx, Cal::Missed);
         click(&mut app, &ctx, 1180.0, missed.center());
-        assert_eq!(app.call_filter, CallFilter::All, "a second click is All");
-        assert_eq!(app.account().settings.call_filter, None);
+        assert_eq!(app.call, Cal::All, "a second click is All");
+        assert_eq!(app.account().settings.call, None);
         frame(&mut app, &ctx, 1180.0, Vec::new());
         assert_eq!(drawn(&ctx), ids(&|call, _| call.chat == grace));
     }
@@ -27223,10 +27223,10 @@ mod rail_tests {
     /// Missed with no missed call says so, and points back to All.
     #[test]
     fn missed_with_no_missed_calls_says_so() {
-        use crate::model::CallFilter;
+        use crate::model::Cal;
         use crate::ui::calls;
         let (mut app, ctx) = open("calls-missed-none", false);
-        assert_eq!(app.call_filter, CallFilter::Missed);
+        assert_eq!(app.call, Cal::Missed);
         assert!(!app.call_log.is_empty(), "other calls remain");
         let texts = frame_at(&mut app, &ctx, egui::vec2(1180.0, 780.0), Vec::new());
         assert!(
@@ -27246,8 +27246,8 @@ mod rail_tests {
             "no rows"
         );
         let (app, ctx) = open("calls-missed", false);
-        assert_eq!(app.call_filter, CallFilter::Missed);
-        assert!(recorded(&ctx, calls::filter_chip_id(CallFilter::Missed)).is_some());
+        assert_eq!(app.call, Cal::Missed);
+        assert!(recorded(&ctx, calls:_chip_id(Cal::Missed)).is_some());
     }
 
     /// Archived sits in the rail's bottom group, lit while the archive fills
@@ -27305,7 +27305,7 @@ mod rail_tests {
             let header = list_header(ctx).expect("the list header is drawn");
             focus::stops(ctx)
                 .into_iter()
-                .filter(|(_, id)| {
+                (|(_, id)| {
                     ctx.read_response(*id)
                         .is_some_and(|response| header.intersects(response.rect))
                 })
