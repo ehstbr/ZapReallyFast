@@ -88,7 +88,7 @@ jobs:
           cargo build --locked --release
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
           short=${GITHUB_SHA:0:12}
-          package_version="$version+fork.2.$short"
+          package_version="$version+fork.3.$short"
           mkdir -p dist
           bash packaging/unified-preview/build-deb.sh target/release/zapfast "$package_version" dist
           deb=$(find dist -maxdepth 1 -name 'zapfast_*_amd64.deb' -print -quit)
