@@ -1866,7 +1866,12 @@ impl App {
     /// Special folders and account-specific pages keep their original view.
     pub fn unified_inbox_available(&self) -> bool {
         self.page == Page::Chats
-            && self.accounts.iter().filter(|account| account.is_linked()).count() > 1
+            && self
+                .accounts
+                .iter()
+                .filter(|account| account.is_linked())
+                .count()
+                > 1
             && !self.adding_account
             && !self.show_archived
             && !self.show_starred
@@ -7068,7 +7073,8 @@ impl App {
         self.toasts.retain(|toast| {
             toast.kind == ToastKind::Error || toast.created.elapsed() < INFO_TOAST_LIFETIME
         });
-        if self.settings.check_for_updates
+        if crate::updates::ENABLED
+            && self.settings.check_for_updates
             && !self.backend.is_offline()
             && self
                 .last_update_check
@@ -7118,6 +7124,9 @@ impl App {
     }
 
     fn inspect_update(&mut self) {
+        if !crate::updates::ENABLED {
+            return;
+        }
         if self.update_support.is_none() && !self.update_inspecting {
             self.update_inspecting = true;
             self.backend.send(Command::InspectUpdate);
@@ -7125,7 +7134,8 @@ impl App {
     }
 
     fn maybe_download_update(&mut self) {
-        if !self.settings.check_for_updates
+        if !crate::updates::ENABLED
+            || !self.settings.check_for_updates
             || !self.settings.download_updates_automatically
             || self.update.is_none()
             || !matches!(self.update_download, crate::updates::DownloadState::Idle)
@@ -7139,6 +7149,9 @@ impl App {
     }
 
     fn download_update(&mut self) {
+        if !crate::updates::ENABLED {
+            return;
+        }
         if !matches!(
             self.update_download,
             crate::updates::DownloadState::Idle | crate::updates::DownloadState::Failed(_)
@@ -7404,7 +7417,10 @@ impl App {
             for action in actions.drain(..) {
                 // Commands drawn for the old composer must run before a global
                 // row can change its owning account. Keep only one navigation.
-                if matches!(&action, Action::OpenUnifiedChat { .. } | Action::SetInboxScope(_)) {
+                if matches!(
+                    &action,
+                    Action::OpenUnifiedChat { .. } | Action::SetInboxScope(_)
+                ) {
                     inbox_navigation.push(action);
                     continue;
                 }
@@ -7596,7 +7612,11 @@ impl App {
                     return;
                 }
                 if let Some(account) = scope {
-                    if !self.accounts.iter().any(|a| a.id == account && a.is_linked()) {
+                    if !self
+                        .accounts
+                        .iter()
+                        .any(|a| a.id == account && a.is_linked())
+                    {
                         return;
                     }
                     self.switch_account(&account);
@@ -7614,8 +7634,11 @@ impl App {
             Action::OpenUnifiedChat { account, chat } => {
                 if !self.unified_inbox_visible()
                     || !self.accounts.iter().any(|a| {
-                        a.id == account && a.is_linked()
-                            && a.chats.iter().any(|c| c.id == chat && !c.locked && !c.archived)
+                        a.id == account
+                            && a.is_linked()
+                            && a.chats
+                                .iter()
+                                .any(|c| c.id == chat && !c.locked && !c.archived)
                     })
                 {
                     return;
@@ -9736,16 +9759,18 @@ impl App {
                 self.request_chat_search();
             }
             Action::ShowUpdate => {
-                self.show_update = self.update.is_some();
+                self.show_update = crate::updates::ENABLED && self.update.is_some();
                 self.inspect_update();
             }
             Action::CloseUpdate => self.show_update = false,
             Action::DownloadUpdate => self.download_update(),
             Action::InstallUpdate => {
-                if matches!(
-                    self.update_download,
-                    crate::updates::DownloadState::Ready(_)
-                ) {
+                if crate::updates::ENABLED
+                    && matches!(
+                        self.update_download,
+                        crate::updates::DownloadState::Ready(_)
+                    )
+                {
                     let crate::updates::DownloadState::Ready(prepared) = std::mem::replace(
                         &mut self.update_download,
                         crate::updates::DownloadState::Installing,
@@ -14878,22 +14903,46 @@ mod tests {
         app.apply(Action::SetInboxScope(None), &ctx);
         assert!(app.unified_inbox_visible());
         app.open_chat = Some(chat.into());
-        app.actions.push(Action::OpenUnifiedChat { account: second.clone(), chat: chat.into() });
-        app.actions.push(Action::SendText { chat: chat.into(), text: "First fixture".into(), quoting: None });
+        app.actions.push(Action::OpenUnifiedChat {
+            account: second.clone(),
+            chat: chat.into(),
+        });
+        app.actions.push(Action::SendText {
+            chat: chat.into(),
+            text: "First fixture".into(),
+            quoting: None,
+        });
         app.apply_actions(&ctx);
         assert_eq!(app.account().id, second);
         assert_eq!(app.open_chat.as_deref(), Some(chat));
         assert!(app.unified_inbox_visible());
         assert_eq!(app.accounts[0].chats[0].unread, 1);
         assert_eq!(app.accounts[1].chats[0].unread, 0);
-        assert!(std::iter::from_fn(|| first_commands.try_recv().ok()).any(|c| matches!(c, Command::SendText { text, .. } if text == "First fixture")));
+        assert!(
+            std::iter::from_fn(|| first_commands.try_recv().ok())
+                .any(|c| matches!(c, Command::SendText { text, .. } if text == "First fixture"))
+        );
         let received: Vec<_> = std::iter::from_fn(|| second_commands.try_recv().ok()).collect();
-        assert!(received.iter().any(|c| matches!(c, Command::MarkRead { chat: id, .. } if id == chat)));
-        assert!(!received.iter().any(|c| matches!(c, Command::SendText { .. })));
+        assert!(
+            received
+                .iter()
+                .any(|c| matches!(c, Command::MarkRead { chat: id, .. } if id == chat))
+        );
+        assert!(
+            !received
+                .iter()
+                .any(|c| matches!(c, Command::SendText { .. }))
+        );
         // A stale row must neither switch account nor open a newly locked chat.
         app.accounts[0].chats[0].locked = true;
         let first = app.accounts[0].id.clone();
-        app.apply(Action::OpenUnifiedChat { account: first, chat: chat.into() }, &ctx);
+        app.apply(
+            Action::OpenUnifiedChat {
+                account: first,
+                chat: chat.into(),
+            },
+            &ctx,
+        );
         assert_eq!(app.account().id, second);
     }
 
@@ -19609,41 +19658,45 @@ mod tests {
     }
 
     #[test]
-    fn automatic_updates_require_opt_in_and_explicit_restart() {
+    fn fork_disables_upstream_update_actions() {
         use crate::updates::{DownloadState, Installation, Kind, Prepared};
+
         let mut app = app();
+        let (backend, mut commands) = Backend::recording();
+        app.backend = backend;
         let ctx = egui::Context::default();
+        app.settings.check_for_updates = true;
+        app.settings.download_updates_automatically = true;
         app.update = Some(crate::updates::Release {
             version: "99.0.0".into(),
             url: "https://github.com/crmne/zapfast/releases/latest".into(),
             published_at: None,
         });
-        app.update_support = Some(Err("Use your package manager".into()));
-        app.settings.download_updates_automatically = true;
-        app.maybe_download_update();
-        assert!(matches!(app.update_download, DownloadState::Idle));
         let installation = Installation {
             executable: PathBuf::from("/fixture/zapfast"),
             kind: Kind::Portable,
         };
         app.update_support = Some(Ok(installation.clone()));
-        app.settings.download_updates_automatically = false;
-        app.maybe_download_update();
+        app.tick(&ctx);
+        app.apply(Action::DownloadUpdate, &ctx);
         assert!(matches!(app.update_download, DownloadState::Idle));
-        app.settings.download_updates_automatically = true;
-        app.maybe_download_update();
-        assert!(matches!(
-            app.update_download,
-            DownloadState::Downloading { .. }
-        ));
+
         app.update_download =
             DownloadState::Ready(Box::new(Prepared::sample(installation, "99.0.0")));
-        app.maybe_download_update();
+        app.apply(Action::InstallUpdate, &ctx);
         assert!(matches!(app.update_download, DownloadState::Ready(_)));
         assert!(!app.quit_requested);
-        app.apply(Action::InstallUpdate, &ctx);
-        assert!(matches!(app.update_download, DownloadState::Installing));
-        assert!(!app.quit_requested, "wait for the helper before closing");
+        assert!(
+            !std::iter::from_fn(|| commands.try_recv().ok()).any(|command| {
+                matches!(
+                    command,
+                    Command::CheckForUpdates
+                        | Command::InspectUpdate
+                        | Command::DownloadUpdate { .. }
+                        | Command::InstallUpdate { .. }
+                )
+            })
+        );
     }
 
     #[test]
