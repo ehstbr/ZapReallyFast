@@ -7426,6 +7426,7 @@ impl App {
                 if matches!(
                     &action,
                     Action::OpenUnifiedChat { .. }
+                        | Action::UnifiedChatMenu { .. }
                         | Action::SetInboxScope(_)
                         | Action::SetSettingsAccount(_)
                 ) {
@@ -7444,6 +7445,23 @@ impl App {
         // A frame with no queued action still fixes the opening place, so the
         // first navigation has somewhere to return to.
         self.record_location();
+    }
+
+    /// Resolves a global row before any action can use its account-local chat ID.
+    fn select_unified_chat_account(&mut self, account: &AccountId, chat: &str) -> bool {
+        if !self.unified_inbox_visible()
+            || !self.accounts.iter().any(|a| {
+                &a.id == account
+                    && a.is_linked()
+                    && a.chats
+                        .iter()
+                        .any(|c| c.id == chat && !c.locked && !c.archived)
+            })
+        {
+            return false;
+        }
+        self.switch_account(account);
+        &self.account().id == account
     }
 
     /// Applies one model action after drawing the views, respecting the app lock and account state.
@@ -7687,20 +7705,19 @@ impl App {
                 self.mark_settings_dirty();
             }
             Action::SetUnifiedFilter(filter) => self.unified_filter = filter,
-            Action::OpenUnifiedChat { account, chat } => {
-                if !self.unified_inbox_visible()
-                    || !self.accounts.iter().any(|a| {
-                        a.id == account
-                            && a.is_linked()
-                            && a.chats
-                                .iter()
-                                .any(|c| c.id == chat && !c.locked && !c.archived)
-                    })
-                {
-                    return;
+            Action::UnifiedChatMenu {
+                account,
+                chat,
+                actions,
+            } => {
+                if self.select_unified_chat_account(&account, &chat) {
+                    for action in actions {
+                        self.apply(action, ctx);
+                    }
                 }
-                self.switch_account(&account);
-                if self.account().id != account {
+            }
+            Action::OpenUnifiedChat { account, chat } => {
+                if !self.select_unified_chat_account(&account, &chat) {
                     return;
                 }
                 // The ordinary unified list does not expose private folders.
@@ -15036,6 +15053,34 @@ mod tests {
             &ctx,
         );
         assert_eq!(app.account().id, second);
+    }
+
+    #[test]
+    fn unified_inbox_menu_marks_unread_in_the_rows_own_account() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, mut second_commands) = two_accounts(dir.path());
+        let ctx = egui::Context::default();
+        let chat = "15550009999@s.whatsapp.net";
+        let second = app.accounts[1].id.clone();
+        for account in &mut app.accounts {
+            account.chats.push(Chat::new(chat.into(), "Fixture".into()));
+        }
+        app.apply(Action::SetInboxScope(None), &ctx);
+        app.actions.push(Action::UnifiedChatMenu {
+            account: second.clone(),
+            chat: chat.into(),
+            actions: vec![Action::MarkUnread(chat.into())],
+        });
+        app.apply_actions(&ctx);
+        assert!(app.global_inbox_selected());
+        assert_eq!(app.account().id, second);
+        assert_ne!(app.open_chat.as_deref(), Some(chat));
+        assert!(!app.accounts[0].chats[0].marked_unread);
+        assert!(app.accounts[1].chats[0].marked_unread);
+        assert!(
+            std::iter::from_fn(|| second_commands.try_recv().ok())
+                .any(|command| matches!(command, Command::MarkUnread(id) if id == chat))
+        );
     }
 
     #[test]
