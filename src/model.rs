@@ -2746,6 +2746,8 @@ pub enum Action {
     /// Select the unified list, or return to a single account.
     SetInboxScope(Option<AccountId>),
     SetSettingsAccount(Option<AccountId>),
+    SettingsWindowAction(Option<AccountId>, Box<Action>),
+    AccountListAction(AccountId, Box<Action>),
     /// Open a chat in its owning account without changing the inbox scope.
     OpenUnifiedChat {
         account: AccountId,
