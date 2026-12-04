@@ -860,6 +860,8 @@ pub struct App {
     pub settings_search: String,
     pub settings_account: Option<AccountId>,
     settings_return_account: Option<AccountId>,
+    pub(crate) settings_window: Option<Page>,
+    pub(crate) settings_dialog: Option<Dialog>,
     pub focus_settings_search: bool,
     pub quit_requested: bool,
     pub window_focused: bool,
@@ -1777,6 +1779,8 @@ impl App {
             settings_search: String::new(),
             settings_account: None,
             settings_return_account: None,
+            settings_window: None,
+            settings_dialog: None,
             focus_settings_search: false,
             quit_requested: false,
             window_focused: false,
@@ -3953,7 +3957,10 @@ impl App {
                     }
                 }
                 // The open list would otherwise show the old state.
-                if self.show_starred {
+                if self.show_starred
+                    || (self.global_inbox_selected()
+                        && self.accounts.iter().any(|a| a.show_starred))
+                {
                     self.backend.send(Command::LoadStarred);
                 }
             }
@@ -4735,15 +4742,12 @@ impl App {
                 self.toast_error(format!("{message}: {error}"));
             }
             Event::NotificationSoundPicked { mention, path } => {
-                if live {
-                    crate::notify::play_sound(crate::settings::NotificationSound::Custom(
-                        path.clone(),
-                    ));
-                    self.actions.push(Action::SetNotificationSound {
-                        mention,
-                        sound: crate::settings::NotificationSound::Custom(path),
-                    });
+                let sound = crate::settings::NotificationSound::Custom(path);
+                if live || self.settings_account.as_ref() == Some(&self.account().id) {
+                    crate::notify::play_sound(sound.clone());
                 }
+                self.actions
+                    .push(Action::SetNotificationSound { mention, sound });
             }
             Event::InvitePreview { code, result } => {
                 use crate::model::InviteState;
@@ -7436,6 +7440,7 @@ impl App {
                     &action,
                     Action::OpenUnifiedChat { .. }
                         | Action::UnifiedChatMenu { .. }
+                        | Action::AccountListAction(..)
                         | Action::SetInboxScope(_)
                         | Action::SetSettingsAccount(_)
                 ) {
@@ -7454,6 +7459,13 @@ impl App {
         // A frame with no queued action still fixes the opening place, so the
         // first navigation has somewhere to return to.
         self.record_location();
+    }
+
+    pub(crate) fn close_settings_window(&mut self) {
+        self.settings_window = None;
+        self.settings_dialog = None;
+        self.settings_account = None;
+        self.settings_search.clear();
     }
 
     /// Resolves a global row before any action can use its account-local chat ID.
@@ -7584,6 +7596,14 @@ impl App {
                     self.backend.send(Command::SetBlocked { chat, blocked });
                 }
             }
+            Action::Open(Page::Settings) if !ctx.embed_viewports() => {
+                if self.settings_window.is_none() {
+                    self.settings_search.clear();
+                    self.settings_account = None;
+                }
+                self.settings_window = Some(Page::Settings);
+                ctx.request_repaint();
+            }
             Action::Open(page) => {
                 let opens_chats = page == Page::Chats;
                 let was_settings = matches!(self.page, Page::Settings | Page::Wallpaper);
@@ -7612,7 +7632,13 @@ impl App {
                 // The Calls page reads the account's calls as it opens, and
                 // opens on the call history rather than the new-call list.
                 if page == Page::Calls {
-                    self.backend.send(Command::LoadCallLog);
+                    if self.global_inbox_selected() {
+                        for account in self.accounts.iter().filter(|a| a.is_linked()) {
+                            account.backend.send(Command::LoadCallLog);
+                        }
+                    } else {
+                        self.backend.send(Command::LoadCallLog);
+                    }
                     if self.page != Page::Calls {
                         self.new_call = false;
                         self.picked_call = None;
@@ -7643,6 +7669,13 @@ impl App {
                     self.refocus_composer(ctx);
                 }
             }
+            Action::ToggleSettings if !ctx.embed_viewports() => {
+                if self.settings_window.is_some() {
+                    self.close_settings_window();
+                } else {
+                    self.apply(Action::Open(Page::Settings), ctx);
+                }
+            }
             Action::ToggleSettings => {
                 // The button that opened settings closes them again, and
                 // closing lands on what was showing, exactly as Escape does.
@@ -7652,6 +7685,65 @@ impl App {
                     Page::Settings
                 };
                 self.apply(Action::Open(page), ctx);
+            }
+            Action::SettingsWindowAction(target, action) => {
+                if self.settings_window.is_none() {
+                    return;
+                }
+                match *action {
+                    Action::Open(Page::Chats) => self.close_settings_window(),
+                    Action::Open(Page::Settings) => self.settings_window = Some(Page::Settings),
+                    Action::Open(Page::Wallpaper) => self.settings_window = Some(Page::Wallpaper),
+                    Action::AddAccount => {
+                        self.close_settings_window();
+                        self.apply(Action::AddAccount, ctx);
+                    }
+                    action @ Action::SetSettingsAccount(_) => self.apply(action, ctx),
+                    action => {
+                        let previous = self.account().id.clone();
+                        if let Some(target) = target {
+                            let Some(index) = self
+                                .accounts
+                                .iter()
+                                .position(|a| a.id == target && a.is_linked())
+                            else {
+                                return;
+                            };
+                            if !matches!(action, Action::RemoveAccount(_)) {
+                                self.active = index;
+                            }
+                        }
+                        let main_dialog = self.dialog.take();
+                        self.dialog = self.settings_dialog.take();
+                        self.apply(action, ctx);
+                        self.settings_dialog = self.dialog.take();
+                        self.dialog = main_dialog;
+                        if let Some(index) = self.accounts.iter().position(|a| a.id == previous) {
+                            self.active = index;
+                        }
+                    }
+                }
+            }
+            Action::SetSettingsAccount(target) if self.settings_window.is_some() => {
+                if let Some(id) = &target {
+                    let Some(account) = self
+                        .accounts
+                        .iter_mut()
+                        .find(|a| a.id == *id && a.is_linked())
+                    else {
+                        return;
+                    };
+                    if matches!(account.link, LinkStatus::Connected) {
+                        account.backend.send(Command::FetchAccountPrivacy);
+                    }
+                    account.storage_token += 1;
+                    account.backend.send(Command::LoadStorageStats {
+                        token: account.storage_token,
+                    });
+                }
+                self.settings_dialog = None;
+                self.settings_account = target;
+                self.settings_search.clear();
             }
             Action::SetSettingsAccount(target) => {
                 if self.page != Page::Settings {
@@ -7700,16 +7792,21 @@ impl App {
                 } else if !self.can_select_global_inbox() {
                     return;
                 }
-                let keep_list = scope.is_some() && (self.page == Page::Calls || self.show_starred);
+                let keep_list = self.page == Page::Calls || self.show_starred;
                 self.close_locked_folder();
                 self.show_archived = false;
                 if !keep_list {
                     self.show_starred = false;
                 }
                 self.settings.unified_inbox = scope.is_none();
-                self.settings_account = None;
-                self.settings_return_account = None;
+                if self.settings_window.is_none() {
+                    self.settings_account = None;
+                    self.settings_return_account = None;
+                }
                 if scope.is_none() {
+                    if keep_list {
+                        self.load_auxiliary_list();
+                    }
                     self.unified_search.clear();
                     self.unified_filter = ChatFilter::All;
                 }
@@ -7719,6 +7816,18 @@ impl App {
                 self.mark_settings_dirty();
             }
             Action::SetUnifiedFilter(filter) => self.unified_filter = filter,
+            Action::AccountListAction(account, action) => {
+                if self.global_inbox_selected()
+                    && (self.page == Page::Calls || self.show_starred)
+                    && self
+                        .accounts
+                        .iter()
+                        .any(|a| a.id == account && a.is_linked())
+                {
+                    self.switch_account(&account);
+                    self.apply(*action, ctx);
+                }
+            }
             Action::UnifiedChatMenu {
                 account,
                 chat,
@@ -9573,7 +9682,7 @@ impl App {
                         self.search.clear();
                         self.search_hits.clear();
                     }
-                    self.backend.send(Command::LoadStarred);
+                    self.load_auxiliary_list();
                 }
             }
             Action::SelectLabel(label) => self.select_label(label),
@@ -10689,6 +10798,20 @@ impl App {
         self.reply_when_loaded = None;
         self.reply_to = Some(id.into());
         self.focus_composer = true;
+    }
+
+    fn load_auxiliary_list(&self) {
+        for account in &self.accounts {
+            if self.global_inbox_selected() && account.is_linked()
+                || account.id == self.account().id
+            {
+                if self.page == Page::Calls {
+                    account.backend.send(Command::LoadCallLog);
+                } else if self.show_starred {
+                    account.backend.send(Command::LoadStarred);
+                }
+            }
+        }
     }
 
     /// Asks the worker for the starred list again, for the one on screen. A
@@ -15004,6 +15127,55 @@ mod tests {
         assert_eq!(app.page, Page::Chats);
         assert_eq!(app.account().id, second);
         assert!(!app.unified_inbox_visible());
+    }
+
+    #[test]
+    fn unified_inbox_all_accounts_keeps_calls_and_starred_open() {
+        for page in [Page::Calls, Page::Chats] {
+            let dir = tempfile::tempdir().unwrap();
+            let (mut app, mut commands) = two_accounts(dir.path());
+            app.accounts[0].link = LinkStatus::Connected;
+            let ctx = egui::Context::default();
+            if page == Page::Calls {
+                app.apply(Action::Open(Page::Calls), &ctx);
+            } else {
+                app.apply(Action::ToggleStarred, &ctx);
+            }
+
+            app.apply(Action::SetInboxScope(None), &ctx);
+
+            assert_eq!(app.page, page);
+            assert_eq!(app.show_starred, page == Page::Chats);
+            assert!(app.global_inbox_selected());
+            assert!(
+                std::iter::from_fn(|| commands.try_recv().ok()).any(|command| {
+                    matches!(
+                        (&page, command),
+                        (Page::Calls, Command::LoadCallLog) | (Page::Chats, Command::LoadStarred)
+                    )
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn selecting_settings_account_keeps_the_main_window_on_its_account() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, mut commands) = two_accounts(dir.path());
+        let main = app.account().id.clone();
+        let second = app.accounts[1].id.clone();
+        let ctx = egui::Context::default();
+        app.page = Page::Calls;
+        app.settings_window = Some(Page::Settings);
+        app.apply(Action::SetSettingsAccount(Some(second.clone())), &ctx);
+
+        assert_eq!(app.account().id, main);
+        assert_eq!(app.page, Page::Calls);
+        assert_eq!(app.settings_account.as_ref(), Some(&second));
+        assert!(
+            std::iter::from_fn(|| commands.try_recv().ok())
+                .any(|command| { matches!(command, Command::LoadStorageStats { .. }) })
+        );
     }
 
     #[test]
