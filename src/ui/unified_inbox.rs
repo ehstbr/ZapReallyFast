@@ -214,8 +214,8 @@ pub(super) fn list(app: &mut App, ui: &mut egui::Ui, compact: bool) {
             ui,
             &app.palette,
             Icon::MessageCircle,
-            "No chats yet",
-            "Choose All to see every chat.",
+            &gettext(app.locale, "No chats yet"),
+            &gettext(app.locale, "Choose All to see every chat."),
         );
         return;
     }
