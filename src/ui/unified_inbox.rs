@@ -133,6 +133,30 @@ pub(super) fn scope_bar(app: &mut App, ui: &mut egui::Ui) {
                 let detail = account
                     .phone()
                     .map_or(label.clone(), |phone| format!("{label}\n{phone}"));
+                response.context_menu(|ui| {
+                    let notifications = account.settings.notifications;
+                    let label = if notifications {
+                        gettext(app.locale, "Mute notifications")
+                    } else {
+                        gettext(app.locale, "Unmute notifications")
+                    };
+                    if widgets::menu_item(
+                        ui,
+                        &palette,
+                        Some(if notifications {
+                            Icon::BellOff
+                        } else {
+                            Icon::Bell
+                        }),
+                        &label,
+                    ) {
+                        app.actions.push(Action::SetAccountNotifications(
+                            account.id.clone(),
+                            !notifications,
+                        ));
+                        ui.close();
+                    }
+                });
                 if response.on_hover_text(detail).clicked() {
                     app.actions
                         .push(Action::SetInboxScope(Some(account.id.clone())));
