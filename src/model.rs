@@ -2751,6 +2751,11 @@ pub enum Action {
         account: AccountId,
         chat: ChatId,
     },
+    UnifiedChatMenu {
+        account: AccountId,
+        chat: ChatId,
+        actions: Vec<Action>,
+    },
     SetUnifiedFilter(ChatFilter),
     /// Starts a voice call with the chat: the person, or everyone in a group.
     StartCall(ChatId),
