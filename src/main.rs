@@ -204,6 +204,17 @@ fn run() -> eframe::Result<()> {
     // First, before parsing the command line or touching any state: run the
     // update helper when asked (`--apply-update <job>`, then exit), and take
     // `--update-receipt` and `--update-error` off the command line.
+    if !zapfast::updates::ENABLED
+        && std::env::args_os().skip(1).any(|arg| {
+            let arg = arg.to_string_lossy();
+            ["--apply-update", "--update-receipt", "--update-error"]
+                .iter()
+                .any(|flag| arg == *flag || arg.starts_with(&format!("{flag}=")))
+        })
+    {
+        eprintln!("Automatic updates are disabled in this fork.");
+        std::process::exit(2);
+    }
     let launch = fastframe_update::intercept(&zapfast::updates::CONFIG);
     let cli = Cli::parse_from(&launch.arguments);
     let discovered = paths::AppDirs::discover();
