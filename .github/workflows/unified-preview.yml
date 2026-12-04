@@ -88,13 +88,14 @@ jobs:
           cargo build --locked --release
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
           short=${GITHUB_SHA:0:12}
+          package_version="$version+fork.2.$short"
           mkdir -p dist
-          bash packaging/unified-preview/build-deb.sh target/release/zapfast "$version+fork.1.$short" dist
+          bash packaging/unified-preview/build-deb.sh target/release/zapfast "$package_version" dist
           deb=$(find dist -maxdepth 1 -name 'zapfast_*_amd64.deb' -print -quit)
           test -n "$deb"
           test "$(dpkg-deb -f "$deb" Package)" = zapfast
           test "$(dpkg-deb -f "$deb" Architecture)" = amd64
-          test "$(dpkg-deb -f "$deb" Version)" = "$version+fork.1.$short"
+          test "$(dpkg-deb -f "$deb" Version)" = "$package_version"
           smoke=$(mktemp -d)
           trap 'rm -rf "$smoke"' EXIT
           dpkg-deb -x "$deb" "$smoke"
