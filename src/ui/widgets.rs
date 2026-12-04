@@ -1211,9 +1211,20 @@ pub fn setting_row(
     description: &str,
     control: impl FnOnce(&mut Ui),
 ) {
+    setting_row_with_width(ui, palette, label, description, 260.0, control);
+}
+
+pub(super) fn setting_row_with_width(
+    ui: &mut Ui,
+    palette: &Palette,
+    label: &str,
+    description: &str,
+    control_width: f32,
+    control: impl FnOnce(&mut Ui),
+) {
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
-            ui.set_width((ui.available_width() - 260.0).max(120.0));
+            ui.set_width((ui.available_width() - control_width).max(120.0));
             rich_text(ui, label, theme::medium(14.0), palette.text);
             if !description.is_empty() {
                 let description = line(
