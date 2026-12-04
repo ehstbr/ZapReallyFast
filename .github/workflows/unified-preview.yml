@@ -62,21 +62,6 @@ jobs:
         run: cargo test --locked --lib --features demo
       - name: Build optimized offline demo
         run: cargo build --locked --release --features demo
-      - name: Build normal replacement candidate
-        if: ${{ inputs.package_candidate && !inputs.baseline }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The third patch disables all upstream updater requests. Do not
-          # create an installable candidate without this guard.
-          grep -Fx 'pub const ENABLED: bool = false;' src/updates.rs
-          cargo test --locked --lib updates::tests::the_updater_is_disabled -- --nocapture
-          cargo build --locked --release --target-dir target/normal
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
-          short=${GITHUB_SHA:0:12}
-          mkdir -p dist
-          bash packaging/unified-preview/build-deb.sh target/normal/release/zapfast "$version+fork.1.$short" dist
-          (cd dist && sha256sum ./*.deb > SHA256SUMS)
       - name: Record source revision
         run: |
           mkdir -p dist
@@ -91,6 +76,34 @@ jobs:
           if [[ "$BASELINE" == true ]]; then scene=accounts-closed; fi
           timeout 90s xvfb-run -a target/release/zapfast --demo --demo-page "$scene" --demo-shot dist/demo.png --demo-size 1100x750
           test -s dist/demo.png
+      - name: Build normal replacement candidate
+        if: ${{ inputs.package_candidate && !inputs.baseline }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The third patch disables all upstream updater requests. Do not
+          # create an installable candidate without this guard.
+          grep -Fx 'pub const ENABLED: bool = false;' src/updates.rs
+          cargo test --locked --lib --features demo updates::tests::the_updater_is_disabled -- --nocapture
+          cargo build --locked --release
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          short=${GITHUB_SHA:0:12}
+          mkdir -p dist
+          bash packaging/unified-preview/build-deb.sh target/release/zapfast "$version+fork.1.$short" dist
+          deb=$(find dist -maxdepth 1 -name 'zapfast_*_amd64.deb' -print -quit)
+          test -n "$deb"
+          test "$(dpkg-deb -f "$deb" Package)" = zapfast
+          test "$(dpkg-deb -f "$deb" Architecture)" = amd64
+          test "$(dpkg-deb -f "$deb" Version)" = "$version+fork.1.$short"
+          smoke=$(mktemp -d)
+          trap 'rm -rf "$smoke"' EXIT
+          dpkg-deb -x "$deb" "$smoke"
+          test -f "$smoke/usr/share/applications/zapfast.desktop"
+          "$smoke/usr/bin/zapfast" --version
+          helper_status=0
+          "$smoke/usr/bin/zapfast" --apply-update "$smoke/nonexistent.json" || helper_status=$?
+          test "$helper_status" -eq 2
+          (cd dist && sha256sum ./*.deb > SHA256SUMS)
       - uses: actions/upload-artifact@v7
         with:
           name: zapfast-linux-${{ github.sha }}
