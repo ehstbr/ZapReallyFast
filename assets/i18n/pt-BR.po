@@ -2117,7 +2117,7 @@ msgstr "Desativar"
 #: src/ui/settings.rs:1149
 #, fuzzy
 msgid "Open themes folder"
-msgstr "Abrir pasta"
+msgstr "Abrir pasta de temas"
 
 #: src/ui/settings.rs:1160
 msgid "How to make a theme"
@@ -4171,3 +4171,15 @@ msgstr "Velocidade das mensagens de voz"
 
 msgid "Default ({speed})"
 msgstr "Padrão ({speed})"
+
+msgid "Follow system"
+msgstr "Seguir o sistema"
+
+msgid "Light"
+msgstr "Claro"
+
+msgid "Dark"
+msgstr "Escuro"
+
+msgid "Messages"
+msgstr "Mensagens"
