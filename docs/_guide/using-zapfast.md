@@ -716,8 +716,9 @@ opens **All accounts**. Opening a conversation keeps that view selected, and
 the conversation header identifies the sending number. The strip stays
 available in Calls and Settings.
 
-In **Settings**, open **Application** for shared preferences or select a
-specific account for its profile, privacy, notifications, and accent color.
+**Settings** opens in a separate window. Choose **Application** for shared
+preferences or select an account for its profile, privacy, notifications,
+and accent color. The main window keeps its current account and conversation.
 Account cards show the avatar, name and number, and wrap to fit the window.
 The account accent also appears on that number's badges in the unified inbox.
 
@@ -1023,7 +1024,8 @@ and its colored outline appear in both the list and the conversation header.
 Right-click a chat to open the menu for the account that owns it. Pick a
 number from the account switcher to see its own inbox. Switching numbers while
 viewing Calls or Starred keeps that list open and loads the selected account's
-history or starred messages.
+history or starred messages. Choosing **All accounts** on either list combines
+its items across accounts.
 
 ## Notifications and the tray
 
