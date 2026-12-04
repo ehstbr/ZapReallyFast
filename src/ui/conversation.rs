@@ -469,7 +469,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                 }
                 ui.add_space(room.left);
                 let picture = app.avatar(&chat.id);
-                let (subtitle, color) = subtitle(app, chat);
+                let (subtitle, color) = header_subtitle(app, chat);
                 let call_here = app.call_live_here(&chat.id);
                 // More and Search, and Back in a narrow window, and the call
                 // buttons in a person's or a group's chat, each on its own
@@ -1004,6 +1004,23 @@ pub(crate) fn header_row_id() -> egui::Id {
 }
 
 /// Chat-header subtitle.
+fn header_subtitle(app: &App, chat: &Chat) -> (String, Color32) {
+    let (subtitle, color) = subtitle(app, chat);
+    if !app.unified_inbox_visible() {
+        return (subtitle, color);
+    }
+
+    let account = app.account();
+    let owner = account
+        .phone()
+        .unwrap_or_else(|| account.display_label(app.locale));
+    if subtitle.is_empty() {
+        (owner, app.palette.secondary)
+    } else {
+        (format!("{owner} · {subtitle}"), color)
+    }
+}
+
 fn subtitle(app: &App, chat: &Chat) -> (String, Color32) {
     let palette = app.palette;
     let typing = app.typing_in(&chat.id);
@@ -12284,6 +12301,40 @@ fn chat_of(chat: &ChatId) -> &str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn unified_inbox_header_identifies_the_active_number() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, _) = App::headless(
+            crate::paths::AppDirs::under(dir.path()),
+            crate::settings::Settings::default(),
+        );
+        let (mut second, _) = crate::account::Account::detached(
+            &app.dirs,
+            crate::model::AccountId::parse("2").unwrap(),
+            crate::settings::AccountSettings::default(),
+        )
+        .unwrap();
+        let number = "15550009999";
+        second.me = Some(format!("{number}@s.whatsapp.net"));
+        second.link = crate::backend::LinkStatus::Connected;
+        app.link = crate::backend::LinkStatus::Connected;
+        app.accounts.push(second);
+        app.active = 1;
+        let chat = Chat::new("15550008888@s.whatsapp.net".into(), "Fixture".into());
+
+        let individual = header_subtitle(&app, &chat);
+        assert_eq!(individual, subtitle(&app, &chat));
+
+        app.settings.unified_inbox = true;
+        assert!(app.unified_inbox_visible());
+        let (unified, _) = header_subtitle(&app, &chat);
+        assert!(!individual.0.is_empty());
+        assert_eq!(
+            unified,
+            format!("{} · {}", crate::util::phone(number), individual.0)
+        );
+    }
+
     /// Glass buttons leave the name no room in a narrow header (#626).
     #[test]
     fn a_vibrant_header_folds_its_buttons_rather_than_cover_the_name() {
