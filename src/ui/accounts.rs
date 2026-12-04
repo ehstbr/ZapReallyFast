@@ -9,7 +9,7 @@ use crate::i18n::gettext;
 use crate::model::{AccountId, Action};
 use crate::theme::{self, Icon};
 
-use super::widgets;
+use super::{unified_inbox, widgets};
 
 /// Width of the switcher menu.
 const MENU_WIDTH: f32 = 280.0;
@@ -25,37 +25,54 @@ pub fn button_id() -> egui::Id {
     egui::Id::unique("account-switcher")
 }
 
-/// Our avatar as the switcher's button. A dot on it says another account has
-/// unread chats.
+/// The active scope as the switcher's button. On an account avatar, a dot
+/// says another account has unread chats.
 pub fn avatar_button(app: &mut App, ui: &mut egui::Ui, size: f32) -> egui::Response {
     let palette = app.palette;
     let me = app.me.clone().unwrap_or_default();
     let name = app.me_name.clone().unwrap_or_else(|| "You".to_owned());
-    let picture = app.avatar(&me);
+    let global = app.is_linked() && app.global_inbox_selected();
     let label = gettext(app.locale, "Switch account");
+    let scope_label = unified_inbox::all_accounts(app.locale);
     let response = ui
         .push_id(button_id(), |ui| {
-            widgets::clickable_avatar(ui, &palette, &name, &me, size, picture.as_deref(), &label)
+            if global {
+                let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
+                theme::reveal_focus(&response);
+                theme::focus_outline(ui, response.id, rect, size / 2.0);
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), scope_label)
+                });
+                theme::paint_icon(ui, Icon::Archive, rect, 17.0, palette.accent);
+                response
+            } else {
+                let picture = app.avatar(&me);
+                widgets::clickable_avatar(ui, &palette, &name, &me, size, picture.as_deref(), &label)
+            }
         })
         .inner;
     #[cfg(any(test, feature = "demo"))]
     super::focus::name_button(ui.ctx(), &label, response.id);
     let elsewhere = app.unread_chat_count_elsewhere();
-    if elsewhere > 0 {
+    if !global && elsewhere > 0 {
         // Ringed in the panel colour so it reads on any picture.
         let at = response.rect.right_top() + vec2(-3.0, 3.0);
         ui.painter().circle_filled(at, 6.0, palette.panel);
         ui.painter().circle_filled(at, 4.5, palette.accent);
     }
-    let tooltip = match (&app.me_about, app.has_several_accounts()) {
-        (_, true) => app.account().display_label(app.locale),
-        (Some(about), false) => format!("{name}\n{about}"),
-        (None, false) => name.clone(),
+    let tooltip = if global {
+        scope_label.to_owned()
+    } else {
+        match (&app.me_about, app.has_several_accounts()) {
+            (_, true) => app.account().display_label(app.locale),
+            (Some(about), false) => format!("{name}\n{about}"),
+            (None, false) => name.clone(),
+        }
     };
     let response = response
         .on_hover_text(tooltip)
         .on_hover_cursor(egui::CursorIcon::PointingHand);
-    if let Some(step) = wheel_step(app, ui, &response) {
+    if !global && let Some(step) = wheel_step(app, ui, &response) {
         app.actions.push(Action::CycleAccount(step));
     }
     menu(app, &response);
@@ -95,6 +112,7 @@ struct Entry {
     picture: Option<std::path::PathBuf>,
     unread: u32,
     current: bool,
+    linked: bool,
     /// Whether this account's desktop notifications are off.
     muted: bool,
 }
@@ -102,13 +120,15 @@ struct Entry {
 fn entries(app: &mut App) -> Vec<Entry> {
     let locale = app.locale;
     let active = app.active;
+    let global = app.is_linked() && app.global_inbox_selected();
     (0..app.accounts.len())
         .map(|index| {
             let account = &mut app.accounts[index];
             let me = account.me.clone().unwrap_or_default();
             let picture = (!me.is_empty()).then(|| account.avatar(&me)).flatten();
             let name = account.display_label(locale);
-            let detail = if account.is_linked() {
+            let linked = account.is_linked();
+            let detail = if linked {
                 account
                     .phone()
                     .filter(|phone| *phone != name)
@@ -123,7 +143,8 @@ fn entries(app: &mut App) -> Vec<Entry> {
                 me,
                 picture,
                 unread: account.unread_chat_count(),
-                current: index == active,
+                current: !global && index == active,
+                linked,
                 muted: !account.settings.notifications,
             }
         })
@@ -146,6 +167,18 @@ fn menu(app: &mut App, button: &egui::Response) {
         // so it shows what changed.
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
+            if app.can_select_global_inbox() {
+                if widgets::menu_item(
+                    ui,
+                    &palette,
+                    Some(Icon::Archive),
+                    unified_inbox::all_accounts(app.locale),
+                ) {
+                    app.actions.push(Action::SetInboxScope(None));
+                    ui.close();
+                }
+                widgets::menu_separator(ui, &palette);
+            }
             for entry in &entries {
                 match account_row(app, ui, entry) {
                     Some(RowClick::Bell) => app.actions.push(Action::SetAccountNotifications(
@@ -154,7 +187,12 @@ fn menu(app: &mut App, button: &egui::Response) {
                     )),
                     Some(RowClick::Row) => {
                         if !entry.current {
-                            app.actions.push(Action::SwitchAccount(entry.id.clone()));
+                            let action = if app.global_inbox_selected() && entry.linked {
+                                Action::SetInboxScope(Some(entry.id.clone()))
+                            } else {
+                                Action::SwitchAccount(entry.id.clone())
+                            };
+                            app.actions.push(action);
                         }
                         ui.close();
                     }
