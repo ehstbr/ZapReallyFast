@@ -3922,3 +3922,15 @@ msgstr ""
 
 msgid "Default ({speed})"
 msgstr ""
+
+msgid "Follow system"
+msgstr ""
+
+msgid "Light"
+msgstr ""
+
+msgid "Dark"
+msgstr ""
+
+msgid "Messages"
+msgstr ""
