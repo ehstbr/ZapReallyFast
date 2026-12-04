@@ -15105,7 +15105,9 @@ mod tests {
 
         app.apply(Action::Open(Page::Calls), &ctx);
         app.apply(Action::SetInboxScope(None), &ctx);
-        assert_eq!(app.page, Page::Chats);
+        assert_eq!(app.page, Page::Calls);
+        assert!(app.global_inbox_selected());
+        app.apply(Action::Open(Page::Chats), &ctx);
         assert!(app.unified_inbox_visible());
 
         app.apply(Action::Open(Page::Settings), &ctx);
