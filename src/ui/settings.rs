@@ -260,7 +260,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                             20.0,
                             palette.secondary,
                             palette.text,
-                            "Back (Esc)",
+                            &crate::i18n::gettext(locale, "Back (Esc)"),
                         )
                         .clicked()
                         {
@@ -335,53 +335,148 @@ fn search(app: &mut App, ui: &mut egui::Ui) {
     }
 }
 
-/// Every settings section, in page order, with the rows this setup offers.
+/// Settings targets wrap with the column, keeping each number below its name.
 fn account_navigation(app: &mut App, ui: &mut egui::Ui) {
+    use crate::i18n::gettext;
+
     let locale = app.locale;
     let palette = app.palette;
     let current = app.settings_account.as_ref();
-    let general = match locale {
-        Locale::PortugueseBrazil | Locale::PortuguesePortugal => "Aplicativo",
-        _ => "Application",
+    let application = if locale == Locale::PortuguesePortugal {
+        "Aplicação".into()
+    } else {
+        gettext(locale, "Application")
     };
-    widgets::chip_scroll_row(ui, "settings-account-navigation", |ui| {
-        ui.horizontal(|ui| {
-            if widgets::filter_chip(ui, &palette, general, 0, current.is_none()).clicked() {
-                app.actions.push(Action::SetSettingsAccount(None));
+    let gap = 8.0;
+    let available = ui.available_width();
+    let columns = ((available + gap) / 160.0).floor().clamp(1.0, 4.0);
+    let width = ((available + gap) / columns - gap).floor();
+
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(gap, gap);
+        if settings_target(
+            ui,
+            &palette,
+            width,
+            &application,
+            "",
+            current.is_none(),
+            |ui, icon| theme::paint_icon(ui, Icon::Settings, icon, 20.0, palette.accent),
+        ) {
+            app.actions.push(Action::SetSettingsAccount(None));
+        }
+        for account in app
+            .accounts
+            .iter_mut()
+            .filter(|account| account.is_linked())
+        {
+            let phone = account.phone().unwrap_or_default();
+            let mut name = account.display_label(locale);
+            if name == phone {
+                name = gettext(locale, "Account {id}").replace("{id}", account.id.as_str());
             }
-            for account in app.accounts.iter().filter(|account| account.is_linked()) {
-                let name = account.display_label(locale);
-                let label = account.phone().map_or(name.clone(), |phone| {
-                    if name == phone {
-                        phone
-                    } else {
-                        format!("{name} · {phone}")
-                    }
-                });
-                if widgets::filter_chip(ui, &palette, &label, 0, current == Some(&account.id))
-                    .clicked()
-                {
-                    app.actions
-                        .push(Action::SetSettingsAccount(Some(account.id.clone())));
-                }
-            }
-            if theme::icon_button(
+            let me = account.me.clone().unwrap_or_default();
+            let picture = (!me.is_empty()).then(|| account.avatar(&me)).flatten();
+            let accent = super::unified_inbox::account_accent(account, &palette);
+            if settings_target(
                 ui,
-                Icon::Plus,
-                16.0,
-                palette.secondary,
-                palette.text,
-                &crate::i18n::gettext(locale, "Add account"),
-            )
-            .clicked()
-            {
-                app.actions.push(Action::AddAccount);
+                &palette,
+                width,
+                &name,
+                &phone,
+                current == Some(&account.id),
+                |ui, icon| {
+                    widgets::paint_avatar(ui, &palette, icon, &name, &me, picture.as_deref());
+                    ui.painter()
+                        .circle_stroke(icon.center(), 14.5, Stroke::new(1.0, accent));
+                },
+            ) {
+                app.actions
+                    .push(Action::SetSettingsAccount(Some(account.id.clone())));
             }
-        });
+        }
+        if settings_target(
+            ui,
+            &palette,
+            width,
+            &gettext(locale, "Add account"),
+            "",
+            false,
+            |ui, icon| theme::paint_icon(ui, Icon::Plus, icon, 18.0, palette.secondary),
+        ) {
+            app.actions.push(Action::AddAccount);
+        }
     });
     ui.add_space(8.0);
 }
 
+fn settings_target(
+    ui: &mut egui::Ui,
+    palette: &Palette,
+    width: f32,
+    title: &str,
+    subtitle: &str,
+    selected: bool,
+    paint_icon: impl FnOnce(&egui::Ui, Rect),
+) -> bool {
+    let (rect, response) = ui.allocate_exact_size(vec2(width, 48.0), Sense::click());
+    let label = if subtitle.is_empty() {
+        title.to_owned()
+    } else {
+        format!("{title}\n{subtitle}")
+    };
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, &label)
+    });
+    let fill = if selected {
+        palette.surface_active
+    } else if response.hovered() {
+        palette.surface_hover
+    } else {
+        palette.surface
+    };
+    ui.painter().rect(
+        rect,
+        theme::RADIUS,
+        fill,
+        Stroke::new(
+            1.0,
+            if selected {
+                palette.accent
+            } else {
+                palette.outline
+            },
+        ),
+        egui::StrokeKind::Inside,
+    );
+    theme::reveal_focus(&response);
+    theme::focus_outline(ui, response.id, rect, f32::from(theme::RADIUS));
+
+    let icon = Rect::from_center_size(pos2(rect.left() + 23.0, rect.center().y), Vec2::splat(28.0));
+    paint_icon(ui, icon);
+    let left = icon.right() + 8.0;
+    let text_width = (rect.right() - left - 8.0).max(0.0);
+    let title = widgets::line(ui, title, theme::medium(13.0), palette.text, text_width, 1);
+    let top = rect.center().y - if subtitle.is_empty() { 8.0 } else { 16.0 };
+    title.paint(ui, pos2(left, top), palette.text);
+    if !subtitle.is_empty() {
+        widgets::line(
+            ui,
+            subtitle,
+            theme::regular(11.0),
+            palette.secondary,
+            text_width,
+            1,
+        )
+        .paint(ui, pos2(left, top + 17.0), palette.secondary);
+    }
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(label)
+        .clicked()
+}
+
+/// Every settings section, in page order, with the rows this setup offers.
 fn sections(app: &App) -> Vec<Section> {
     let locale = app.locale;
     let palette = app.palette;
