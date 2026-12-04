@@ -28,8 +28,8 @@ pub mod picker;
 pub mod polls;
 pub mod rail;
 pub mod settings;
-pub mod update;
 mod unified_inbox;
+pub mod update;
 mod voice_bar;
 pub mod widgets;
 
