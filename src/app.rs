@@ -1870,17 +1870,19 @@ impl App {
     /// Special folders and account-specific pages keep their original view.
     pub fn unified_inbox_available(&self) -> bool {
         self.page == Page::Chats
-            && self
-                .accounts
-                .iter()
-                .filter(|account| account.is_linked())
-                .count()
-                > 1
-            && !self.adding_account
+            && self.can_select_global_inbox()
             && !self.show_archived
             && !self.show_starred
             && !self.locked_folder
             && !self.secret_code_matched()
+    }
+
+    pub fn can_select_global_inbox(&self) -> bool {
+        !self.adding_account && self.accounts.iter().filter(|a| a.is_linked()).count() > 1
+    }
+
+    pub fn global_inbox_selected(&self) -> bool {
+        self.settings.unified_inbox && self.can_select_global_inbox()
     }
 
     pub fn unified_inbox_visible(&self) -> bool {
@@ -7668,7 +7670,7 @@ impl App {
                     if self.account().id != *account {
                         return;
                     }
-                } else if self.accounts.iter().filter(|a| a.is_linked()).count() < 2 {
+                } else if !self.can_select_global_inbox() {
                     return;
                 }
                 self.close_locked_folder();
@@ -14954,6 +14956,7 @@ mod tests {
 
         app.apply(Action::Open(Page::Settings), &ctx);
         assert!(app.settings_account.is_none());
+        assert!(app.global_inbox_selected());
         app.apply(Action::SetSettingsAccount(Some(second.clone())), &ctx);
         assert_eq!(app.page, Page::Settings);
         assert_eq!(app.settings_account.as_ref(), Some(&second));
@@ -15004,6 +15007,7 @@ mod tests {
         assert_eq!(app.account().id, second);
         assert_eq!(app.open_chat.as_deref(), Some(chat));
         assert!(app.unified_inbox_visible());
+        assert!(app.global_inbox_selected());
         assert_eq!(app.accounts[0].chats[0].unread, 1);
         assert_eq!(app.accounts[1].chats[0].unread, 0);
         assert!(
