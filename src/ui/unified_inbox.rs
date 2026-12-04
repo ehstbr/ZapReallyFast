@@ -10,7 +10,7 @@ use crate::unified_inbox::{self, InboxChatId};
 use super::focus::{Stop, TabStop};
 use super::widgets;
 
-fn all_accounts(locale: Locale) -> &'static str {
+pub(super) fn all_accounts(locale: Locale) -> &'static str {
     // Temporary translation for the prototype; use the normal catalog workflow
     // before release, without regenerating unrelated translations.
     match locale {
@@ -31,13 +31,8 @@ pub(super) fn account_accent(
 
 pub(super) fn scope_bar(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
-    let multiple = app
-        .accounts
-        .iter()
-        .filter(|account| account.is_linked())
-        .count()
-        > 1;
-    let global = multiple && app.settings.unified_inbox;
+    let multiple = app.can_select_global_inbox();
+    let global = app.global_inbox_selected();
     let total: usize = app.accounts.iter().map(unified_inbox::unread_count).sum();
     let _ = widgets::chip_scroll_row(ui, "inbox-account-scopes", |ui| {
         ui.horizontal(|ui| {
@@ -93,11 +88,7 @@ pub(super) fn scope_bar(app: &mut App, ui: &mut egui::Ui) {
                         ui.allocate_exact_size(vec2(36.0, 28.0), Sense::click())
                     })
                     .inner;
-                let response = response.tab_stop(if index == app.active {
-                    Stop::Profile
-                } else {
-                    Stop::OtherAccount(index)
-                });
+                let response = response.tab_stop(Stop::OtherAccount(index));
                 theme::reveal_focus(&response);
                 let avatar = Rect::from_center_size(rect.center(), Vec2::splat(22.0));
                 widgets::paint_avatar(ui, &palette, avatar, &name, &me, image.as_deref());
