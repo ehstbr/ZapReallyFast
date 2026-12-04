@@ -2417,7 +2417,7 @@ fn mute_menu(app: &mut App, ui: &mut egui::Ui, palette: &Palette, chat: &Chat, n
 fn voice_speed_menu(app: &mut App, ui: &mut egui::Ui, palette: &Palette, chat: &Chat) {
     let options: Vec<(Option<f32>, String)> = std::iter::once((
         None,
-        crate::i18n::gettext(locale, "Default ({speed})").replace(
+        crate::i18n::gettext(app.locale, "Default ({speed})").replace(
             "{speed}",
             &crate::audio::speed_label(app.settings.voice_speed),
         ),
