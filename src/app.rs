@@ -469,6 +469,8 @@ pub struct App {
     pub roster: AccountRoster,
     pub accounts: Vec<Account>,
     pub active: usize,
+    pub unified_search: String,
+    pub unified_filter: ChatFilter,
     pub adding_account: bool,
     /// The account on screen when "Add account" was chosen, for Cancel.
     account_before_adding: Option<AccountId>,
@@ -1590,6 +1592,8 @@ impl App {
             roster,
             accounts,
             active,
+            unified_search: String::new(),
+            unified_filter: ChatFilter::All,
             adding_account: false,
             account_before_adding: None,
             account_menu: false,
@@ -1857,6 +1861,21 @@ impl App {
 
     pub fn account_mut(&mut self) -> &mut Account {
         &mut self.accounts[self.active]
+    }
+
+    /// Special folders and account-specific pages keep their original view.
+    pub fn unified_inbox_available(&self) -> bool {
+        self.page == Page::Chats
+            && self.accounts.iter().filter(|account| account.is_linked()).count() > 1
+            && !self.adding_account
+            && !self.show_archived
+            && !self.show_starred
+            && !self.locked_folder
+            && !self.secret_code_matched()
+    }
+
+    pub fn unified_inbox_visible(&self) -> bool {
+        self.settings.unified_inbox && self.unified_inbox_available()
     }
 
     pub fn any_linked(&self) -> bool {
@@ -7380,12 +7399,23 @@ impl App {
             self.active = previous;
         }
         let mut actions = std::mem::take(&mut self.actions);
+        let mut inbox_navigation = Vec::new();
         while !actions.is_empty() {
             for action in actions.drain(..) {
+                // Commands drawn for the old composer must run before a global
+                // row can change its owning account. Keep only one navigation.
+                if matches!(&action, Action::OpenUnifiedChat { .. } | Action::SetInboxScope(_)) {
+                    inbox_navigation.push(action);
+                    continue;
+                }
                 self.apply(action, ctx);
                 self.record_location();
             }
             actions = std::mem::take(&mut self.actions);
+        }
+        if let Some(action) = inbox_navigation.pop() {
+            self.apply(action, ctx);
+            self.record_location();
         }
         // A frame with no queued action still fixes the opening place, so the
         // first navigation has somewhere to return to.
@@ -7560,6 +7590,45 @@ impl App {
                     Page::Settings
                 };
                 self.apply(Action::Open(page), ctx);
+            }
+            Action::SetInboxScope(scope) => {
+                if !self.unified_inbox_available() {
+                    return;
+                }
+                if let Some(account) = scope {
+                    if !self.accounts.iter().any(|a| a.id == account && a.is_linked()) {
+                        return;
+                    }
+                    self.switch_account(&account);
+                    self.settings.unified_inbox = false;
+                } else if self.unified_inbox_available() {
+                    self.settings.unified_inbox = true;
+                    self.unified_search.clear();
+                    self.unified_filter = ChatFilter::All;
+                } else {
+                    return;
+                }
+                self.mark_settings_dirty();
+            }
+            Action::SetUnifiedFilter(filter) => self.unified_filter = filter,
+            Action::OpenUnifiedChat { account, chat } => {
+                if !self.unified_inbox_visible()
+                    || !self.accounts.iter().any(|a| {
+                        a.id == account && a.is_linked()
+                            && a.chats.iter().any(|c| c.id == chat && !c.locked && !c.archived)
+                    })
+                {
+                    return;
+                }
+                self.switch_account(&account);
+                if self.account().id != account {
+                    return;
+                }
+                // The ordinary unified list does not expose private folders.
+                self.show_archived = false;
+                self.show_starred = false;
+                self.apply(Action::Search(String::new()), ctx);
+                self.apply(Action::OpenChat(chat), ctx);
             }
             Action::OpenChat(id) => {
                 // A chat where someone mentioned us opens at the mention, as
@@ -14788,6 +14857,44 @@ mod tests {
         app.accounts.push(second);
         app.active = 0;
         (app, commands)
+    }
+
+    #[test]
+    fn unified_inbox_routes_by_account_and_defers_navigation_until_after_send() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, mut second_commands) = two_accounts(dir.path());
+        let (backend, mut first_commands) = Backend::recording();
+        app.accounts[0].backend = backend;
+        app.accounts[0].link = LinkStatus::Connected;
+        let ctx = egui::Context::default();
+        let chat = "15550009999@s.whatsapp.net";
+        let second = app.accounts[1].id.clone();
+        for account in &mut app.accounts {
+            let mut row = Chat::new(chat.into(), "Fixture".into());
+            row.unread = 1;
+            row.last_activity = 10;
+            account.chats.push(row);
+        }
+        app.apply(Action::SetInboxScope(None), &ctx);
+        assert!(app.unified_inbox_visible());
+        app.open_chat = Some(chat.into());
+        app.actions.push(Action::OpenUnifiedChat { account: second.clone(), chat: chat.into() });
+        app.actions.push(Action::SendText { chat: chat.into(), text: "First fixture".into(), quoting: None });
+        app.apply_actions(&ctx);
+        assert_eq!(app.account().id, second);
+        assert_eq!(app.open_chat.as_deref(), Some(chat));
+        assert!(app.unified_inbox_visible());
+        assert_eq!(app.accounts[0].chats[0].unread, 1);
+        assert_eq!(app.accounts[1].chats[0].unread, 0);
+        assert!(std::iter::from_fn(|| first_commands.try_recv().ok()).any(|c| matches!(c, Command::SendText { text, .. } if text == "First fixture")));
+        let received: Vec<_> = std::iter::from_fn(|| second_commands.try_recv().ok()).collect();
+        assert!(received.iter().any(|c| matches!(c, Command::MarkRead { chat: id, .. } if id == chat)));
+        assert!(!received.iter().any(|c| matches!(c, Command::SendText { .. })));
+        // A stale row must neither switch account nor open a newly locked chat.
+        app.accounts[0].chats[0].locked = true;
+        let first = app.accounts[0].id.clone();
+        app.apply(Action::OpenUnifiedChat { account: first, chat: chat.into() }, &ctx);
+        assert_eq!(app.account().id, second);
     }
 
     #[test]

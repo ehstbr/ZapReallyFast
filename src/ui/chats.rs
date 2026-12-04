@@ -70,6 +70,9 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
 /// disabled list (beneath a narrow window's sliding chat) leaves the keys
 /// to the view coming in.
 fn search_keyboard(app: &mut App, ui: &egui::Ui) {
+    if app.unified_inbox_visible() {
+        return;
+    }
     let field = egui::Id::unique("chat-search");
     if !ui.is_enabled()
         || app.search.trim().is_empty()
@@ -314,6 +317,13 @@ fn search_and_filters(app: &mut App, ui: &mut egui::Ui) {
             super::calls::filter_chips(app, ui);
         }
         return;
+    }
+    if app.unified_inbox_available() {
+        super::unified_inbox::scope_bar(app, ui);
+        if app.unified_inbox_visible() {
+            super::unified_inbox::search_and_filters(app, ui);
+            return;
+        }
     }
     let mut text = app.search.clone();
     let response = widgets::search_field(
@@ -927,6 +937,10 @@ fn list(app: &mut App, ui: &mut egui::Ui) {
     }
     if app.show_starred {
         starred_list(app, ui);
+        return;
+    }
+    if app.unified_inbox_visible() {
+        super::unified_inbox::list(app, ui, false);
         return;
     }
     if !app.search.trim().is_empty() {
@@ -1899,6 +1913,10 @@ pub fn compact_width(_ctx: &egui::Context) -> f32 {
 /// would show right now, under the same filter, search, archive, and
 /// locked-folder state.
 pub(super) fn compact_list(app: &mut App, ui: &mut egui::Ui) {
+    if app.unified_inbox_visible() {
+        super::unified_inbox::list(app, ui, true);
+        return;
+    }
     // The copies a narrow window's slide draws show the real column's
     // offset, and leave its requests and carried scroll to it.
     let copy = ui

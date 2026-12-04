@@ -442,6 +442,8 @@ pub struct Settings {
     /// egui zoom factor.
     pub zoom: f32,
     pub sidebar_width: f32,
+    /// Show ordinary chats across all linked accounts.
+    pub unified_inbox: bool,
     /// Width of the search pane beside the open chat.
     pub search_pane_width: f32,
     /// Width of the info panel beside the open chat.
@@ -564,6 +566,7 @@ impl Default for Settings {
             system_theme_cache: None,
             zoom: 1.0,
             sidebar_width: 300.0,
+            unified_inbox: false,
             search_pane_width: 380.0,
             info_pane_width: 380.0,
             enter_sends: true,

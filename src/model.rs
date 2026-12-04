@@ -2743,6 +2743,14 @@ pub enum Action {
     /// Steps forward again after a back step.
     NavigateForward,
     OpenChat(ChatId),
+    /// Select the unified list, or return to a single account.
+    SetInboxScope(Option<AccountId>),
+    /// Open a chat in its owning account without changing the inbox scope.
+    OpenUnifiedChat {
+        account: AccountId,
+        chat: ChatId,
+    },
+    SetUnifiedFilter(ChatFilter),
     /// Starts a voice call with the chat: the person, or everyone in a group.
     StartCall(ChatId),
     /// Starts a video call with the chat: the person, or everyone in a group.

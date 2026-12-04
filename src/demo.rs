@@ -3290,7 +3290,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             // A second number linked beside the first, with unread chats of
             // its own, and the switcher under our avatar open; with
             // `accounts-muted` that number's notifications are off.
-            "accounts" | "accounts-closed" | "accounts-muted" => {
+            "accounts" | "accounts-closed" | "accounts-muted" | "unified-inbox" => {
                 if app.accounts.len() < 2 {
                     let id = crate::model::AccountId::parse("2").expect("demo account");
                     if let Ok((mut work, _)) = crate::account::Account::detached(
@@ -3318,7 +3318,10 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 {
                     work.settings.notifications = false;
                 }
-                app.account_menu = part != "accounts-closed";
+                app.account_menu = matches!(part, "accounts" | "accounts-muted");
+                if part == "unified-inbox" {
+                    app.settings.unified_inbox = true;
+                }
             }
             // One pinned message: its line under the chat header and its mark
             // on the bubble.

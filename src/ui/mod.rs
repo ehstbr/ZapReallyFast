@@ -29,6 +29,7 @@ pub mod polls;
 pub mod rail;
 pub mod settings;
 pub mod update;
+mod unified_inbox;
 mod voice_bar;
 pub mod widgets;
 
