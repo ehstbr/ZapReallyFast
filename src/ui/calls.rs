@@ -157,12 +157,12 @@ pub fn rows(calls: &[Message]) -> Vec<Vec<&Message>> {
 
 /// The calls the Calls tab lists: a locked chat's stay out while its folder
 /// is closed.
-fn visible_calls(app: &App) -> Vec<Message> {
+fn visible_calls(app: &App, global: bool) -> Vec<Message> {
     app.call_log
         .iter()
         .filter(|message| {
             app.chat(&message.chat)
-                .is_none_or(|chat| !chat.locked || app.locked_folder_open())
+                .is_none_or(|chat| !chat.locked || (!global && app.locked_folder_open()))
         })
         .cloned()
         .collect()
@@ -198,62 +198,79 @@ pub fn list(app: &mut App, ui: &mut egui::Ui) {
 /// Every call of the account, newest first, a row per run of alike calls.
 fn history(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
-    let calls = visible_calls(app);
-    if calls.is_empty() {
-        let (title, body) = if app.call_log_loaded {
+    let global = app.global_inbox_selected();
+    let active = app.active;
+    let missed_only = app.call_filter == CallFilter::Missed;
+    let needle = crate::util::search_key(app.calls_search.trim());
+    let mut history = Vec::new();
+    let mut loaded = true;
+    let mut has_calls = false;
+    let mut has_filtered_calls = false;
+    for index in 0..app.accounts.len() {
+        if if global {
+            !app.accounts[index].is_linked()
+        } else {
+            index != active
+        } {
+            continue;
+        }
+        app.active = index;
+        loaded &= app.call_log_loaded;
+        let calls = visible_calls(app, global);
+        has_calls |= !calls.is_empty();
+        for row in rows(&calls) {
+            if missed_only && !Entry::of(row[0]).is_some_and(|entry| entry.missed()) {
+                continue;
+            }
+            has_filtered_calls = true;
+            if matches(app, &row[0].chat, &needle) {
+                history.push((index, row.into_iter().cloned().collect::<Vec<_>>()));
+            }
+        }
+    }
+    app.active = active;
+    if global {
+        history.sort_by_key(|(_, row)| std::cmp::Reverse(row[0].timestamp));
+    }
+    let empty = if !has_calls {
+        Some(if loaded {
             (
-                gettext(app.locale, "No calls yet"),
-                gettext(
-                    app.locale,
-                    "Calls from your phone's call log and the ones you make here appear here.",
-                ),
+                "No calls yet",
+                "Calls from your phone's call log and the ones you make here appear here.",
             )
         } else {
-            (
-                gettext(app.locale, "Loading…"),
-                gettext(app.locale, "Reading this account's calls."),
-            )
-        };
-        Frame::new()
-            .inner_margin(Margin::symmetric(24, 0))
-            .show(ui, |ui| {
-                widgets::empty_state(ui, &palette, Icon::Phone, title.as_ref(), body.as_ref());
-            });
-        return;
-    }
-    // The chip picks rows after they fold, so a row reads as it does
-    // under All.
-    let missed_only = app.call_filter == CallFilter::Missed;
-    let shown =
-        |row: &Vec<&Message>| !missed_only || Entry::of(row[0]).is_some_and(|entry| entry.missed());
-    let folded = rows(&calls);
-    if !folded.iter().any(shown) {
+            ("Loading…", "Reading this account's calls.")
+        })
+    } else if !has_filtered_calls {
+        Some(("No missed calls", "Choose All to see every call."))
+    } else {
+        None
+    };
+    if let Some((title, body)) = empty {
         Frame::new()
             .inner_margin(Margin::symmetric(24, 0))
             .show(ui, |ui| {
                 widgets::empty_state(
                     ui,
                     &palette,
-                    Icon::PhoneMissed,
-                    gettext(app.locale, "No missed calls").as_ref(),
-                    gettext(app.locale, "Choose All to see every call.").as_ref(),
+                    if has_calls {
+                        Icon::PhoneMissed
+                    } else {
+                        Icon::Phone
+                    },
+                    &gettext(app.locale, title),
+                    &gettext(app.locale, body),
                 );
             });
         return;
     }
-    let needle = crate::util::search_key(app.calls_search.trim());
-    let rows: Vec<Vec<Message>> = folded
-        .into_iter()
-        .filter(|row| shown(row) && matches(app, &row[0].chat, &needle))
-        .map(|row| row.into_iter().cloned().collect())
-        .collect();
     let mut actions = Vec::new();
     egui::ScrollArea::vertical()
         .id_salt("call-history")
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            if rows.is_empty() {
+            if history.is_empty() {
                 ui.add_space(12.0);
                 ui.vertical_centered(|ui| {
                     theme::text(
@@ -264,9 +281,20 @@ fn history(app: &mut App, ui: &mut egui::Ui) {
                     );
                 });
             }
-            for row in &rows {
-                history_row(app, ui, row, &mut actions);
+            for (index, row) in &history {
+                app.active = *index;
+                let mut row_actions = Vec::new();
+                history_row(app, ui, row, global, *index == active, &mut row_actions);
+                if global {
+                    let account = app.account().id.clone();
+                    actions.extend(row_actions.into_iter().map(|action| {
+                        Action::AccountListAction(account.clone(), Box::new(action))
+                    }));
+                } else {
+                    actions.extend(row_actions);
+                }
             }
+            app.active = active;
             ui.add_space(12.0);
         });
     app.actions.extend(actions);
@@ -317,7 +345,14 @@ pub fn row_id(chat: &str, message: &str) -> egui::Id {
 /// fold together, the way the newest went and what it was, when, and a
 /// button to call back the same way. A click opens the chat beside the
 /// list at that call.
-fn history_row(app: &mut App, ui: &mut egui::Ui, row: &[Message], actions: &mut Vec<Action>) {
+fn history_row(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    row: &[Message],
+    global: bool,
+    active: bool,
+    actions: &mut Vec<Action>,
+) {
     let message = &row[0];
     let Some(entry) = Entry::of(message) else {
         return;
@@ -333,7 +368,8 @@ fn history_row(app: &mut App, ui: &mut egui::Ui, row: &[Message], actions: &mut 
     } else {
         app.avatar(&message.chat)
     };
-    let selected = app.call_picked()
+    let selected = active
+        && app.call_picked()
         && app
             .picked_call
             .as_ref()
@@ -342,8 +378,14 @@ fn history_row(app: &mut App, ui: &mut egui::Ui, row: &[Message], actions: &mut 
     let (rect, _) = ui.allocate_exact_size(vec2(width, theme::ROW_HEIGHT), Sense::hover());
     // The row's own target goes first, so the call-back button inside keeps
     // its clicks.
+    let id = row_id(&message.chat, &message.id);
+    let id = if global {
+        id.with(app.account().id.as_str())
+    } else {
+        id
+    };
     let response = ui
-        .interact(rect, row_id(&message.chat, &message.id), Sense::click())
+        .interact(rect, id, Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     theme::reveal_focus(&response);
     let mut label = name.clone();
@@ -426,6 +468,17 @@ fn history_row(app: &mut App, ui: &mut egui::Ui, row: &[Message], actions: &mut 
             &name,
             &message.chat,
             picture.as_deref(),
+        );
+    }
+    if global {
+        let owner = app.account().display_label(locale);
+        super::unified_inbox::paint_account_badge(
+            ui,
+            &palette,
+            app.account_mut(),
+            &owner,
+            avatar_rect.right_bottom() - vec2(5.0, 5.0),
+            16.0,
         );
     }
     let left = rect.left() + 76.0;
@@ -588,7 +641,7 @@ fn new_call_list(app: &mut App, ui: &mut egui::Ui) {
     let needle = crate::util::search_key(app.new_call_search.trim());
     let contacts = super::dialogs::contact_choices(app, &needle);
     let frequent: Vec<String> = if needle.is_empty() {
-        let calls = visible_calls(app);
+        let calls = visible_calls(app, false);
         frequent(&calls, app.me.as_deref())
             .into_iter()
             .filter(|chat| !app.chat(chat).is_some_and(|chat| chat.locked))
