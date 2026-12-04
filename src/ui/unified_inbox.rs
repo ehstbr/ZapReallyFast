@@ -258,9 +258,10 @@ fn row(app: &mut App, ui: &mut egui::Ui, key: &InboxChatId, compact: bool, heigh
     let palette = app.palette;
     let locale = app.locale;
     let selected = app.account().id == key.account && app.open_chat.as_ref() == Some(&key.chat);
-    let Some(account) = app.accounts.iter_mut().find(|a| a.id == key.account) else {
+    let Some(index) = app.accounts.iter().position(|a| a.id == key.account) else {
         return;
     };
+    let account = &mut app.accounts[index];
     let Some(chat) = account
         .chats
         .iter()
@@ -271,7 +272,6 @@ fn row(app: &mut App, ui: &mut egui::Ui, key: &InboxChatId, compact: bool, heigh
     };
     let title = unified_inbox::title(account, &chat);
     let owner = account.display_label(locale);
-    let me = account.me.clone().unwrap_or_default();
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
     theme::reveal_focus(&response);
@@ -306,16 +306,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, key: &InboxChatId, compact: bool, heigh
         widgets::paint_avatar(ui, &palette, avatar, &title, &key.chat, picture.as_deref());
         let size = if compact { 16.0 } else { 20.0 };
         let badge_center = avatar.right_bottom() - vec2(size * 0.28, size * 0.28);
-        let badge = Rect::from_center_size(badge_center, Vec2::splat(size));
-        let owner_picture = (!me.is_empty()).then(|| account.avatar(&me)).flatten();
-        ui.painter()
-            .circle_filled(badge_center, size / 2.0 + 2.0, palette.panel);
-        widgets::paint_avatar(ui, &palette, badge, &owner, &me, owner_picture.as_deref());
-        ui.painter().circle_stroke(
-            badge_center,
-            size / 2.0 + 0.8,
-            egui::Stroke::new(1.5, account_accent(account, &palette)),
-        );
+        paint_account_badge(ui, &palette, account, &owner, badge_center, size);
         if !compact {
             let left = rect.left() + 76.0;
             let right = rect.right() - 14.0;
@@ -370,13 +361,46 @@ fn row(app: &mut App, ui: &mut egui::Ui, key: &InboxChatId, compact: bool, heigh
     let detail = account
         .phone()
         .map_or_else(|| owner.clone(), |phone| format!("{owner}\n{phone}"));
-    if response
-        .on_hover_text(format!("{title}\n{detail}"))
-        .clicked()
-    {
+    let response = response.on_hover_text(format!("{title}\n{detail}"));
+    if response.clicked() {
         app.actions.push(Action::OpenUnifiedChat {
             account: key.account.clone(),
             chat: key.chat.clone(),
         });
     }
+
+    // Menu labels and availability use the owner without switching the visible account.
+    let previous = std::mem::replace(&mut app.active, index);
+    let first_menu_action = app.actions.len();
+    super::chats::show_row_menu(app, ui, &chat, &response);
+    app.active = previous;
+    if app.actions.len() > first_menu_action {
+        let actions = app.actions.split_off(first_menu_action);
+        app.actions.push(Action::UnifiedChatMenu {
+            account: key.account.clone(),
+            chat: key.chat.clone(),
+            actions,
+        });
+    }
+}
+
+pub(super) fn paint_account_badge(
+    ui: &egui::Ui,
+    palette: &theme::Palette,
+    account: &mut crate::account::Account,
+    owner: &str,
+    center: egui::Pos2,
+    size: f32,
+) {
+    let me = account.me.clone().unwrap_or_default();
+    let picture = (!me.is_empty()).then(|| account.avatar(&me)).flatten();
+    let badge = Rect::from_center_size(center, Vec2::splat(size));
+    ui.painter()
+        .circle_filled(center, size / 2.0 + 2.0, palette.panel);
+    widgets::paint_avatar(ui, palette, badge, owner, &me, picture.as_deref());
+    ui.painter().circle_stroke(
+        center,
+        size / 2.0 + 0.8,
+        egui::Stroke::new(1.5, account_accent(account, palette)),
+    );
 }
