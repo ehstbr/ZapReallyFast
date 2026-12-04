@@ -178,7 +178,25 @@ fn main_view(app: &mut App, ui: &mut egui::Ui, list_only: bool) {
         }
     }
     if app.page != Page::Wallpaper && (narrow(ui.ctx()) || crowded || !full_list) {
-        unified_inbox::scope_bar(app, ui);
+        let room = caption_room(ui.ctx(), ui.available_rect_before_wrap(), 96.0);
+        ui.add_space(room.top);
+        ui.horizontal(|ui| {
+            let left = if narrow(ui.ctx()) && theme::macos_chrome(ui.ctx()) {
+                theme::traffic_light_inset(ui.ctx()).max(room.left)
+            } else {
+                room.left
+            };
+            ui.add_space(left);
+            let width = (ui.available_width() - room.right).max(0.0);
+            ui.allocate_ui_with_layout(
+                vec2(width, 0.0),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.set_max_width(width);
+                    unified_inbox::scope_bar(app, ui);
+                },
+            );
+        });
     }
     let search_overlay = pane::show(app, ui);
     let info_overlay = info::show(app, ui);
