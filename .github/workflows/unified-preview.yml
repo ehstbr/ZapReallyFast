@@ -36,7 +36,8 @@ jobs:
             ca-certificates curl git build-essential pkg-config \
             libxkbcommon-dev libwayland-dev libgl1-mesa-dev libasound2-dev \
             libpipewire-0.3-dev clang libclang-dev cmake perl \
-            xvfb xauth libgl1-mesa-dri
+            xvfb xauth libgl1-mesa-dri libegl1 libxkbcommon-x11-0 \
+            libx11-xcb1 libxcursor1 libxi6 libxrandr2
       - uses: actions/checkout@v7
       - name: Install pinned Rust toolchain
         run: |
@@ -81,7 +82,6 @@ jobs:
           mkdir -p dist
           printf '%s\n' "$GITHUB_SHA" > dist/SOURCE_COMMIT
       - name: Render an offline demo screenshot
-        continue-on-error: true
         shell: bash
         env:
           BASELINE: ${{ inputs.baseline }}
