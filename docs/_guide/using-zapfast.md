@@ -710,6 +710,12 @@ the clipboard is only available while the window is open.
 
 ## Chats
 
+With two or more linked numbers, **All** above the chat list shows conversations
+from those accounts together. Each row shows the owning account on its avatar.
+When you open a chat in this view, the conversation header shows the sending
+number, or the account label while its number is unavailable. Select an account
+above the list to return to that account's own inbox.
+
 Someone without a saved contact or profile name shows as their phone number. In
 a group that hides numbers, WhatsApp sends only a masked one such as
 `+233∙∙∙∙∙∙42`, and ZapFast shows that until WhatsApp reveals the whole number.
