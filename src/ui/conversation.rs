@@ -526,6 +526,23 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                                         avatar_response.rect,
                                     );
                                 }
+                                if app.unified_inbox_visible() {
+                                    let owner = app.account().display_label(app.locale);
+                                    let size = 16.0;
+                                    let center = if chat.disappearing_timer().is_some() {
+                                        avatar.left_bottom() + vec2(size * 0.28, -size * 0.28)
+                                    } else {
+                                        avatar.right_bottom() - vec2(size * 0.28, size * 0.28)
+                                    };
+                                    super::unified_inbox::paint_account_badge(
+                                        ui,
+                                        &palette,
+                                        app.account_mut(),
+                                        &owner,
+                                        center,
+                                        size,
+                                    );
+                                }
                                 // Room for the name's glass pill to clear the avatar.
                                 ui.add_space(if palette.vibrant() { 14.0 } else { 4.0 });
                                 ui.vertical(|ui| {
