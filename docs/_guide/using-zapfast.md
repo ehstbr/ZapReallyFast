@@ -718,6 +718,7 @@ available in Calls and Settings.
 
 In **Settings**, open **Application** for shared preferences or select a
 specific account for its profile, privacy, notifications, and accent color.
+Account cards show the avatar, name and number, and wrap to fit the window.
 The account accent also appears on that number's badges in the unified inbox.
 
 Someone without a saved contact or profile name shows as their phone number. In
@@ -1020,7 +1021,9 @@ switcher at the bottom of the rail to see the combined chat list. The switcher
 shows the inbox icon while you open chats from this list. The account avatar
 and its colored outline appear in both the list and the conversation header.
 Right-click a chat to open the menu for the account that owns it. Pick a
-number from the account switcher to see its own inbox.
+number from the account switcher to see its own inbox. Switching numbers while
+viewing Calls or Starred keeps that list open and loads the selected account's
+history or starred messages.
 
 ## Notifications and the tray
 
