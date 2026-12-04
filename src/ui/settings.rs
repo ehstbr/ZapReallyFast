@@ -274,6 +274,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         );
                     });
                     ui.add_space(14.0);
+                    account_navigation(app, ui);
                     search(app, ui);
                     ui.add_space(6.0);
                     let filter = Filter::new(&app.settings_search);
@@ -335,10 +336,57 @@ fn search(app: &mut App, ui: &mut egui::Ui) {
 }
 
 /// Every settings section, in page order, with the rows this setup offers.
+fn account_navigation(app: &mut App, ui: &mut egui::Ui) {
+    let locale = app.locale;
+    let palette = app.palette;
+    let current = app.settings_account.as_ref();
+    let general = match locale {
+        Locale::PortugueseBrazil | Locale::PortuguesePortugal => "Aplicativo",
+        _ => "Application",
+    };
+    widgets::chip_scroll_row(ui, "settings-account-navigation", |ui| {
+        ui.horizontal(|ui| {
+            if widgets::filter_chip(ui, &palette, general, 0, current.is_none()).clicked() {
+                app.actions.push(Action::SetSettingsAccount(None));
+            }
+            for account in app.accounts.iter().filter(|account| account.is_linked()) {
+                let name = account.display_label(locale);
+                let label = account.phone().map_or(name.clone(), |phone| {
+                    if name == phone {
+                        phone
+                    } else {
+                        format!("{name} · {phone}")
+                    }
+                });
+                if widgets::filter_chip(ui, &palette, &label, 0, current == Some(&account.id))
+                    .clicked()
+                {
+                    app.actions
+                        .push(Action::SetSettingsAccount(Some(account.id.clone())));
+                }
+            }
+            if theme::icon_button(
+                ui,
+                Icon::Plus,
+                16.0,
+                palette.secondary,
+                palette.text,
+                &crate::i18n::gettext(locale, "Add account"),
+            )
+            .clicked()
+            {
+                app.actions.push(Action::AddAccount);
+            }
+        });
+    });
+    ui.add_space(8.0);
+}
+
 fn sections(app: &App) -> Vec<Section> {
     let locale = app.locale;
     let palette = app.palette;
 
+    let mut account_appearance = Section::new(translated(locale, "Appearance"));
     let mut appearance = Section::new(translated(locale, "Appearance"));
     let status = app
         .custom_themes
@@ -359,7 +407,7 @@ fn sections(app: &App) -> Vec<Section> {
         ),
         font_picker,
     );
-    appearance.row(
+    account_appearance.row(
         translated(locale, "Wallpaper"),
         Text::default(),
         move |ui, app| {
@@ -373,6 +421,28 @@ fn sections(app: &App) -> Vec<Section> {
             }
         },
     );
+    let (accent, reset) = match locale {
+        Locale::PortugueseBrazil | Locale::PortuguesePortugal => {
+            ("Cor de destaque", "Usar cor automática")
+        }
+        _ => ("Accent color", "Use automatic color"),
+    };
+    account_appearance.row(accent, "", move |ui, app| {
+        let color = super::unified_inbox::account_accent(app.account(), &palette);
+        let mut rgb = [color.r(), color.g(), color.b()];
+        if ui.color_edit_button_srgb(&mut rgb).changed() {
+            let account = app.account_mut();
+            account.settings.accent_rgb = Some(rgb);
+            account.mark_settings_dirty();
+        }
+        if app.account().settings.accent_rgb.is_some()
+            && theme::soft_button(ui, &palette, None, reset, false).clicked()
+        {
+            let account = app.account_mut();
+            account.settings.accent_rgb = None;
+            account.mark_settings_dirty();
+        }
+    });
     appearance.row(
         translated(locale, "Zoom"),
         keyed(translated(
@@ -425,13 +495,14 @@ fn sections(app: &App) -> Vec<Section> {
         );
     }
 
+    let mut account_chats = Section::new(translated(locale, "Chats"));
     let mut chats = Section::new(translated(locale, "Chats"));
     chats.toggle(
         translated(locale, "Enter sends"),
         keyed(translated(locale, "When off, Ctrl+Enter sends.")),
         |settings| &mut settings.enter_sends,
     );
-    chats.account_toggle(
+    account_chats.account_toggle(
         translated(locale, "Download files automatically"),
         translated(
             locale,
@@ -439,7 +510,7 @@ fn sections(app: &App) -> Vec<Section> {
         ),
         |settings| &mut settings.auto_download,
     );
-    chats.account_toggle(
+    account_chats.account_toggle(
         translated(locale, "Fetch older history"),
         translated(
             locale,
@@ -514,8 +585,9 @@ fn sections(app: &App) -> Vec<Section> {
         },
     );
 
+    let mut account_notifications = Section::new(translated(locale, "Notifications"));
     let mut notifications = Section::new(translated(locale, "Notifications"));
-    notifications.account_toggle(
+    account_notifications.account_toggle(
         translated(locale, "Desktop notifications"),
         translated(
             locale,
@@ -523,7 +595,7 @@ fn sections(app: &App) -> Vec<Section> {
         ),
         |settings| &mut settings.notifications,
     );
-    if app.account().settings.notifications {
+    {
         let (title, description) = sound_text(locale, false);
         notifications.toggle(
             translated(locale, "Show message content in notifications"),
@@ -531,7 +603,7 @@ fn sections(app: &App) -> Vec<Section> {
             |settings| &mut settings.notification_content,
         );
         notifications.row(title, description, |ui, app| sound_control(ui, app, false));
-        notifications.row(
+        account_notifications.row(
             translated(locale, "Limit repeat notifications"),
             translated(
                 locale,
@@ -572,24 +644,25 @@ fn sections(app: &App) -> Vec<Section> {
         notifications.row(title, description, |ui, app| sound_control(ui, app, true));
     }
 
+    let mut account_privacy = Section::new(translated(locale, "Privacy"));
     let mut privacy = Section::new(translated(locale, "Privacy"));
     let receipts_note = if app.account_receipts_off {
         translated(locale, "Off for your account, so only groups get them.")
     } else {
         translated(locale, "Let people see when you read their messages.")
     };
-    privacy.account_toggle(
+    account_privacy.account_toggle(
         translated(locale, "Send read receipts"),
         receipts_note,
         |settings| &mut settings.send_read_receipts,
     );
-    privacy.account_toggle(
+    account_privacy.account_toggle(
         translated(locale, "Show when you are typing"),
         "",
         |settings| &mut settings.send_typing,
     );
     app_lock_rows(app, &mut privacy);
-    privacy.row(
+    account_privacy.row(
         translated(locale, "Blocked contacts"),
         "",
         move |ui, app| {
@@ -628,7 +701,7 @@ fn sections(app: &App) -> Vec<Section> {
         None
     };
     if let Some(note) = note {
-        privacy.block(Vec::new(), move |ui, _app| {
+        account_privacy.block(Vec::new(), move |ui, _app| {
             widgets::rich_text(ui, &note, theme::regular(12.5), palette.secondary);
             ui.add_space(10.0);
         });
@@ -660,7 +733,7 @@ fn sections(app: &App) -> Vec<Section> {
                 source: join(&description.source, &note.source).into(),
             };
         }
-        privacy.row(title, description, move |ui, app| {
+        account_privacy.row(title, description, move |ui, app| {
             ui.add_enabled_ui(editable, |ui| privacy_control(ui, app, kind));
         });
     }
@@ -802,17 +875,17 @@ fn sections(app: &App) -> Vec<Section> {
             },
             translated(locale, "Change profile picture"),
             translated(locale, "Unlink this computer"),
-            translated(locale, "Add account"),
             translated(locale, "Remove this account"),
         ],
         |ui, app| account(app, ui),
     );
 
+    let mut account_files = Section::new(translated(locale, "Files"));
     let mut files = Section::new(translated(locale, "Files"));
     // The account on screen: each number keeps its own archive and media.
     let state = app.account().dirs.state.clone();
     let open_folder = crate::i18n::gettext(locale, "Open folder");
-    files.row(
+    account_files.row(
         translated(locale, "Message archive"),
         app.account().dirs.archive_db().display().to_string(),
         {
@@ -865,7 +938,7 @@ fn sections(app: &App) -> Vec<Section> {
             }
         },
     );
-    files.block(
+    account_files.block(
         vec![
             translated(locale, "Storage used"),
             translated(locale, "Media cache"),
@@ -906,16 +979,26 @@ fn sections(app: &App) -> Vec<Section> {
         |ui, app| about(app, ui),
     );
 
-    vec![
-        appearance,
-        chats,
-        notifications,
-        privacy,
-        system,
-        account_section,
-        files,
-        about_section,
-    ]
+    if app.settings_account.as_ref() == Some(&app.account().id) {
+        vec![
+            account_section,
+            account_appearance,
+            account_chats,
+            account_notifications,
+            account_privacy,
+            account_files,
+        ]
+    } else {
+        vec![
+            appearance,
+            chats,
+            notifications,
+            privacy,
+            system,
+            files,
+            about_section,
+        ]
+    }
 }
 
 /// The app lock: a password, how long ZapFast may go unused, and the form
@@ -1735,17 +1818,6 @@ fn account(app: &mut App, ui: &mut egui::Ui) {
             .clicked()
             {
                 app.actions.push(Action::ShowDialog(Dialog::ConfirmUnlink));
-            }
-            if theme::soft_button(
-                ui,
-                &palette,
-                Some(Icon::Plus),
-                &crate::i18n::gettext(app.locale, "Add account"),
-                false,
-            )
-            .clicked()
-            {
-                app.actions.push(Action::AddAccount);
             }
         });
     });
