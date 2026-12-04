@@ -51,6 +51,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     // Locked, nothing else is drawn: no chat list, no messages, no dialogs,
     // no toasts, and no shortcut reaches them.
     if app.app_lock.is_locked() {
+        app.close_settings_window();
         titlebar_strip(app, ui);
         lock::show(app, ui);
         focus_ring(app, ctx);
@@ -129,6 +130,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     focus_ring(app, ctx);
     announce(app, ctx);
     window_chrome(app, ui);
+    settings::window(app, ctx);
 }
 
 /// Whether a narrow window shows the list pane: the chat list with no chat
