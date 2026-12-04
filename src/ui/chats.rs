@@ -1776,7 +1776,12 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
     if response.clicked() {
         app.actions.push(Action::OpenChat(chat.id.clone()));
     }
-    let menu_palette = palette;
+    show_row_menu(app, ui, chat, &response);
+    response
+}
+
+pub(super) fn show_row_menu(app: &mut App, ui: &mut egui::Ui, chat: &Chat, response: &egui::Response) {
+    let menu_palette = app.palette;
     // Every row is measured in the reader's language, so the menu is as wide
     // as its longest label there. Labels measured in English cut a longer
     // translation short (#1162).
@@ -1822,7 +1827,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
         ) + 24.0,
     )
     .max(190.0);
-    let popup = egui::Popup::context_menu(&response)
+    let popup = egui::Popup::context_menu(response)
         .width(menu_width)
         .frame(widgets::menu_frame(&menu_palette));
     #[cfg(any(test, feature = "demo"))]
@@ -1835,7 +1840,6 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
         popup
     };
     popup.show(|ui| context_menu(app, ui, chat, &menu_palette));
-    response
 }
 
 /// The widest a chat row's full-message tooltip grows before it wraps.
