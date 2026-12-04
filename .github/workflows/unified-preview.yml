@@ -1,0 +1,102 @@
+name: ZapFast - Linux Build
+# Deliberately manual, without publication, secrets, or upstream release jobs.
+on:
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Build unmodified upstream demo (no unified feature tests)
+        type: boolean
+        default: false
+      package_candidate:
+        description: Build replacement DEB (only after fork updater safeguards and tests)
+        type: boolean
+        default: false
+      full_tests:
+        description: Also run all library tests with demo enabled
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: unified-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux-amd64:
+    runs-on: ubuntu-24.04
+    container: debian:12
+    timeout-minutes: 100
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - name: Install Linux build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates curl git build-essential pkg-config \
+            libxkbcommon-dev libwayland-dev libgl1-mesa-dev libasound2-dev \
+            libpipewire-0.3-dev clang libclang-dev cmake perl \
+            xvfb xauth libgl1-mesa-dri
+      - uses: actions/checkout@v7
+      - name: Install pinned Rust toolchain
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" show
+      - name: Show toolchain and source revision
+        run: |
+          rustc --version
+          cargo --version
+          git rev-parse HEAD
+          df -h
+      - name: Formatting report (advisory on preview)
+        continue-on-error: true
+        run: cargo fmt --all --check
+      - name: Unified inbox focused tests
+        if: ${{ !inputs.baseline }}
+        run: cargo test --locked --lib --features demo unified_inbox -- --nocapture
+      - name: Full library test suite
+        if: ${{ inputs.full_tests }}
+        run: cargo test --locked --lib --features demo
+      - name: Build optimized offline demo
+        run: cargo build --locked --release --features demo
+      - name: Build normal replacement candidate
+        if: ${{ inputs.package_candidate && !inputs.baseline }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The third patch disables all upstream updater requests. Do not
+          # create an installable candidate without this guard.
+          grep -Fx 'pub const ENABLED: bool = false;' src/updates.rs
+          cargo test --locked --lib updates::tests::the_updater_is_disabled -- --nocapture
+          cargo build --locked --release --target-dir target/normal
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          short=${GITHUB_SHA:0:12}
+          mkdir -p dist
+          bash packaging/unified-preview/build-deb.sh target/normal/release/zapfast "$version+fork.1.$short" dist
+          (cd dist && sha256sum ./*.deb > SHA256SUMS)
+      - name: Record source revision
+        run: |
+          mkdir -p dist
+          printf '%s\n' "$GITHUB_SHA" > dist/SOURCE_COMMIT
+      - name: Render an offline demo screenshot
+        continue-on-error: true
+        shell: bash
+        env:
+          BASELINE: ${{ inputs.baseline }}
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          scene=unified-inbox
+          if [[ "$BASELINE" == true ]]; then scene=accounts-closed; fi
+          timeout 90s xvfb-run -a target/release/zapfast --demo --demo-page "$scene" --demo-shot dist/demo.png --demo-size 1100x750
+          test -s dist/demo.png
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zapfast-linux-${{ github.sha }}
+          path: |
+            dist/*.deb
+            dist/SHA256SUMS
+            dist/SOURCE_COMMIT
+            dist/demo.png
+          if-no-files-found: error
+          retention-days: 14
