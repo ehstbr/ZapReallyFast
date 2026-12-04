@@ -23876,6 +23876,7 @@ mod tests {
                 Stop::Locked,
                 Stop::Settings,
                 Stop::Profile,
+                Stop::OtherAccount(0),
                 Stop::AddAccount,
                 Stop::NewChat,
                 Stop::Sidebar,
@@ -23994,6 +23995,7 @@ mod tests {
                         Stop::Locked,
                         Stop::Settings,
                         Stop::Profile,
+                        Stop::OtherAccount(0),
                         Stop::AddAccount,
                         Stop::Sidebar
                     ]
@@ -26866,8 +26868,11 @@ mod rail_tests {
             let shown_starred = starred;
             let settings = destination_rect(&ctx, Destination::Settings);
             let shown_settings = settings;
-            let me = stop_rect(&ctx, Stop::Profile).expect("the top account is drawn");
-            assert!(me.left() >= rail.right());
+            let switcher = stop_rect(&ctx, Stop::Profile).expect("the rail switcher is drawn");
+            let top_account =
+                stop_rect(&ctx, Stop::OtherAccount(0)).expect("the top account is drawn");
+            assert!(rail.contains_rect(switcher));
+            assert!(top_account.left() >= rail.right());
             for rect in top.iter().chain([&starred, &settings]) {
                 assert!(rail.contains_rect(*rect), "{macos}: {rect:?} in {rail:?}");
             }
@@ -26888,7 +26893,8 @@ mod rail_tests {
                 "{macos}: at the foot"
             );
             assert_eq!(starred.size(), egui::vec2(36.0, 36.0));
-            assert!((rail.bottom() - settings.bottom() - 8.0).abs() < 0.5);
+            assert!((switcher.top() - settings.bottom() - 8.0).abs() < 0.5);
+            assert!((rail.bottom() - switcher.bottom() - 8.0).abs() < 0.5);
             assert_eq!(settings.size(), egui::vec2(36.0, 36.0));
             // A Mac lays out its own way whichever the preview says.
             if crate::theme::macos_chrome(&ctx) {
@@ -27016,6 +27022,7 @@ mod rail_tests {
                         Stop::Archived,
                         Stop::Locked,
                         Stop::Settings,
+                        Stop::Profile,
                     ];
                     if page == "rail" {
                         expected.push(Stop::Sidebar);
