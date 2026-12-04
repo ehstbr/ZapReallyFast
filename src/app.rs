@@ -2021,6 +2021,10 @@ impl App {
         // An account left before it was linked was never really added.
         let abandoned =
             (self.adding_account && !self.is_linked()).then(|| self.account().id.clone());
+        let show_starred = self.page == Page::Chats && self.show_starred;
+        if show_starred {
+            self.show_starred = false;
+        }
         self.park_composer();
         self.clear_account_ui();
         self.active = index;
@@ -2036,6 +2040,10 @@ impl App {
             self.backend.send(Command::LoadCallLog);
         } else {
             self.page = Page::Chats;
+            if show_starred {
+                self.show_archived = false;
+                self.show_starred = true;
+            }
             self.reload_lists();
         }
         self.save_roster();
