@@ -98,6 +98,7 @@ type Draw = Box<dyn FnOnce(&mut egui::Ui, &mut App)>;
 enum Control {
     /// The control beside a titled row.
     Row(Draw),
+    Theme,
     /// A switch bound to a setting.
     Toggle(fn(&mut Settings) -> &mut bool),
     /// A switch bound to the active WhatsApp account.
@@ -190,6 +191,23 @@ impl Section {
         section(ui, &palette, &title.shown, |ui| {
             for (row, control) in entries {
                 match control {
+                    Control::Theme => {
+                        let locale = app.locale;
+                        let folder = crate::i18n::gettext(locale, "Open themes folder");
+                        let guide = crate::i18n::gettext(locale, "How to make a theme");
+                        let width = theme::soft_button_width(ui, &folder, true)
+                            + theme::soft_button_width(ui, &guide, true)
+                            + ui.spacing().item_spacing.x
+                            + 4.0;
+                        widgets::setting_row_with_width(
+                            ui,
+                            &palette,
+                            &row.title.shown,
+                            &row.description.shown,
+                            width.max(200.0),
+                            |ui| theme_picker(ui, app),
+                        );
+                    }
                     Control::Row(control) => widgets::setting_row(
                         ui,
                         &palette,
@@ -209,6 +227,84 @@ impl Section {
         });
         true
     }
+}
+
+/// Draws the preferences in a native child window, with its own account selection.
+pub(super) fn window(app: &mut App, ctx: &egui::Context) {
+    let Some(page) = app.settings_window.clone() else {
+        return;
+    };
+    let title = crate::i18n::gettext(app.locale, "Settings");
+    let id = egui::ViewportId::from_hash_of("zapfast-settings");
+    ctx.show_viewport_immediate(
+        id,
+        egui::ViewportBuilder::default()
+            .with_title(format!("ZapFast — {title}"))
+            .with_inner_size([736.0, 700.0])
+            .with_min_inner_size([440.0, 420.0]),
+        |ui, _| {
+            let viewport = ui.ctx().clone();
+            if viewport.input(|input| input.viewport().close_requested()) {
+                app.close_settings_window();
+                return;
+            }
+            let target = app.settings_account.clone();
+            let old_active = app.active;
+            if let Some(target) = &target {
+                if let Some(index) = app
+                    .accounts
+                    .iter()
+                    .position(|a| &a.id == target && a.is_linked())
+                {
+                    app.active = index;
+                } else {
+                    app.settings_account = None;
+                    app.settings_dialog = None;
+                }
+            }
+            let target = app.settings_account.clone();
+            let main_dialog = app.dialog.take();
+            app.dialog = app.settings_dialog.take();
+            let start = app.actions.len();
+            if viewport.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::F))
+            {
+                app.focus_settings_search = true;
+            }
+            if viewport
+                .input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+            {
+                app.actions.push(if app.dialog.is_some() {
+                    Action::CloseDialog
+                } else if page == Page::Wallpaper {
+                    Action::Open(Page::Settings)
+                } else if !app.settings_search.is_empty() {
+                    Action::SearchSettings(String::new())
+                } else {
+                    Action::Open(Page::Chats)
+                });
+            }
+            egui::CentralPanel::default()
+                .frame(Frame::new().fill(app.palette.window))
+                .show(ui, |ui| {
+                    if page == Page::Wallpaper {
+                        wallpaper_show(app, ui);
+                    } else {
+                        ui.push_id(target.as_ref().map(|id| id.as_str()), |ui| show(app, ui));
+                    }
+                });
+            super::dialogs::show(app, &viewport);
+            super::overlay::finish(&viewport);
+            app.settings_dialog = app.dialog.take();
+            app.dialog = main_dialog;
+            app.active = old_active;
+            let actions = app.actions.split_off(start);
+            app.actions.extend(
+                actions
+                    .into_iter()
+                    .map(|action| Action::SettingsWindowAction(target.clone(), Box::new(action))),
+            );
+        },
+    );
 }
 
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
@@ -493,7 +589,14 @@ fn sections(app: &App) -> Vec<Section> {
     } else {
         Text::default()
     };
-    appearance.row(translated(locale, "Theme"), detail, theme_picker);
+    appearance.entries.push((
+        Row {
+            title: translated(locale, "Theme"),
+            description: detail,
+            keywords: Vec::new(),
+        },
+        Control::Theme,
+    ));
     appearance.row(
         translated(locale, "Font"),
         translated(
@@ -1275,12 +1378,10 @@ fn keyed(text: Text) -> Text {
 fn theme_picker(ui: &mut egui::Ui, app: &mut App) {
     let palette = app.palette;
     ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
-        let selected = app
-            .settings
-            .custom_theme
-            .as_deref()
-            .map(fastframe_theme::display_name)
-            .unwrap_or_else(|| app.settings.theme.label());
+        let selected = app.settings.custom_theme.as_deref().map_or_else(
+            || crate::i18n::gettext(app.locale, app.settings.theme.label()),
+            |custom| Cow::Borrowed(fastframe_theme::display_name(custom)),
+        );
         let response = egui::ComboBox::from_id_salt("appearance_theme")
             .selected_text(" ")
             .width(200.0_f32.min(ui.available_width()))
@@ -1290,7 +1391,7 @@ fn theme_picker(ui: &mut egui::Ui, app: &mut App) {
                     if theme_option(
                         ui,
                         &palette,
-                        choice.label(),
+                        &crate::i18n::gettext(app.locale, choice.label()),
                         app.settings.custom_theme.is_none() && app.settings.theme == choice,
                     ) {
                         app.actions.push(Action::SetTheme(choice));
@@ -1315,7 +1416,7 @@ fn theme_picker(ui: &mut egui::Ui, app: &mut App) {
         let rect = response.response.rect;
         let text = widgets::line(
             ui,
-            selected,
+            &selected,
             theme::regular(14.0),
             palette.text,
             rect.width() - 36.0,
@@ -1332,31 +1433,36 @@ fn theme_picker(ui: &mut egui::Ui, app: &mut App) {
                 ui.is_enabled(),
                 crate::i18n::gettext(app.locale, "Theme"),
             );
-            info.current_text_value = Some(selected.to_owned());
+            info.current_text_value = Some(selected.to_string());
             info
         });
-        if theme::soft_button(
-            ui,
-            &palette,
-            Some(Icon::ExternalLink),
-            &crate::i18n::gettext(app.locale, "Open themes folder"),
-            false,
-        )
-        .clicked()
-        {
-            app.actions.push(Action::OpenThemesFolder);
-        }
-        if theme::soft_button(
-            ui,
-            &palette,
-            Some(Icon::ExternalLink),
-            &crate::i18n::gettext(app.locale, "How to make a theme"),
-            false,
-        )
-        .clicked()
-        {
-            app.actions.push(Action::OpenUrl(THEMES_GUIDE.to_owned()));
-        }
+        ui.with_layout(
+            Layout::right_to_left(Align::Center).with_main_wrap(true),
+            |ui| {
+                if theme::soft_button(
+                    ui,
+                    &palette,
+                    Some(Icon::ExternalLink),
+                    &crate::i18n::gettext(app.locale, "Open themes folder"),
+                    false,
+                )
+                .clicked()
+                {
+                    app.actions.push(Action::OpenThemesFolder);
+                }
+                if theme::soft_button(
+                    ui,
+                    &palette,
+                    Some(Icon::ExternalLink),
+                    &crate::i18n::gettext(app.locale, "How to make a theme"),
+                    false,
+                )
+                .clicked()
+                {
+                    app.actions.push(Action::OpenUrl(THEMES_GUIDE.to_owned()));
+                }
+            },
+        );
     });
 }
 
@@ -1821,6 +1927,15 @@ fn account(app: &mut App, ui: &mut egui::Ui) {
     let draft_id = ui.scope_id().with("profile_draft");
     let mut draft: Option<(String, String)> = ui.data_mut(|data| data.get_temp(draft_id));
     let mut submitted = false;
+    let remove = crate::i18n::gettext(
+        app.locale,
+        if app.has_several_accounts() {
+            "Remove this account"
+        } else {
+            "Unlink this computer"
+        },
+    );
+    let removal_width = theme::soft_button_width(ui, &remove, true);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 14.0;
         let picture = app.avatar_full(&me).or_else(|| app.avatar(&me));
@@ -1841,7 +1956,7 @@ fn account(app: &mut App, ui: &mut egui::Ui) {
             app.actions.push(Action::PickProfilePicture);
         }
         ui.vertical(|ui| {
-            ui.set_width((ui.available_width() - 380.0).max(160.0));
+            ui.set_width((ui.available_width() - removal_width - 14.0).max(80.0));
             if let Some((draft_name, draft_about)) = &mut draft {
                 submitted |= profile_field(
                     ui,
