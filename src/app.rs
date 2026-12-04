@@ -858,6 +858,8 @@ pub struct App {
     pub focus_search: bool,
     /// What the Settings page is filtered by.
     pub settings_search: String,
+    pub settings_account: Option<AccountId>,
+    settings_return_account: Option<AccountId>,
     pub focus_settings_search: bool,
     pub quit_requested: bool,
     pub window_focused: bool,
@@ -1773,6 +1775,8 @@ impl App {
             focus_composer: false,
             focus_search: false,
             settings_search: String::new(),
+            settings_account: None,
+            settings_return_account: None,
             focus_settings_search: false,
             quit_requested: false,
             window_focused: false,
@@ -7419,7 +7423,9 @@ impl App {
                 // row can change its owning account. Keep only one navigation.
                 if matches!(
                     &action,
-                    Action::OpenUnifiedChat { .. } | Action::SetInboxScope(_)
+                    Action::OpenUnifiedChat { .. }
+                        | Action::SetInboxScope(_)
+                        | Action::SetSettingsAccount(_)
                 ) {
                     inbox_navigation.push(action);
                     continue;
@@ -7551,6 +7557,17 @@ impl App {
             }
             Action::Open(page) => {
                 let opens_chats = page == Page::Chats;
+                let was_settings = matches!(self.page, Page::Settings | Page::Wallpaper);
+                let opens_settings = matches!(page, Page::Settings | Page::Wallpaper);
+                if opens_settings && !was_settings {
+                    self.settings_account = None;
+                    self.settings_return_account = Some(self.account().id.clone());
+                } else if !opens_settings && was_settings {
+                    if let Some(id) = self.settings_return_account.take() {
+                        self.switch_account(&id);
+                    }
+                    self.settings_account = None;
+                }
                 // Privacy can change on the phone at any time, and nothing
                 // announces it: read it again whenever Settings opens.
                 if page == Page::Settings && self.page != Page::Settings && self.is_connected() {
@@ -7607,27 +7624,64 @@ impl App {
                 };
                 self.apply(Action::Open(page), ctx);
             }
-            Action::SetInboxScope(scope) => {
-                if !self.unified_inbox_available() {
+            Action::SetSettingsAccount(target) => {
+                if self.page != Page::Settings {
                     return;
                 }
-                if let Some(account) = scope {
+                if let Some(id) = &target {
                     if !self
                         .accounts
                         .iter()
-                        .any(|a| a.id == account && a.is_linked())
+                        .any(|account| account.id == *id && account.is_linked())
                     {
                         return;
                     }
-                    self.switch_account(&account);
-                    self.settings.unified_inbox = false;
-                } else if self.unified_inbox_available() {
-                    self.settings.unified_inbox = true;
-                    self.unified_search.clear();
-                    self.unified_filter = ChatFilter::All;
-                } else {
+                    self.switch_account(id);
+                    if self.account().id != *id {
+                        return;
+                    }
+                    if self.is_connected() {
+                        self.backend.send(Command::FetchAccountPrivacy);
+                    }
+                    self.storage_token += 1;
+                    self.backend.send(Command::LoadStorageStats {
+                        token: self.storage_token,
+                    });
+                }
+                self.page = Page::Settings;
+                self.settings_account = target;
+                self.settings_search.clear();
+            }
+            Action::SetInboxScope(scope) => {
+                if self.adding_account {
                     return;
                 }
+                if let Some(account) = &scope {
+                    if !self
+                        .accounts
+                        .iter()
+                        .any(|a| a.id == *account && a.is_linked())
+                    {
+                        return;
+                    }
+                    self.switch_account(account);
+                    if self.account().id != *account {
+                        return;
+                    }
+                } else if self.accounts.iter().filter(|a| a.is_linked()).count() < 2 {
+                    return;
+                }
+                self.close_locked_folder();
+                self.show_archived = false;
+                self.show_starred = false;
+                self.settings.unified_inbox = scope.is_none();
+                self.settings_account = None;
+                self.settings_return_account = None;
+                if scope.is_none() {
+                    self.unified_search.clear();
+                    self.unified_filter = ChatFilter::All;
+                }
+                self.apply(Action::Open(Page::Chats), ctx);
                 self.mark_settings_dirty();
             }
             Action::SetUnifiedFilter(filter) => self.unified_filter = filter,
@@ -14882,6 +14936,40 @@ mod tests {
         app.accounts.push(second);
         app.active = 0;
         (app, commands)
+    }
+
+    #[test]
+    fn unified_inbox_scope_and_account_settings_keep_their_context() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, _) = two_accounts(dir.path());
+        app.accounts[0].link = LinkStatus::Connected;
+        let ctx = egui::Context::default();
+        let first = app.accounts[0].id.clone();
+        let second = app.accounts[1].id.clone();
+
+        app.apply(Action::Open(Page::Calls), &ctx);
+        app.apply(Action::SetInboxScope(None), &ctx);
+        assert_eq!(app.page, Page::Chats);
+        assert!(app.unified_inbox_visible());
+
+        app.apply(Action::Open(Page::Settings), &ctx);
+        assert!(app.settings_account.is_none());
+        app.apply(Action::SetSettingsAccount(Some(second.clone())), &ctx);
+        assert_eq!(app.page, Page::Settings);
+        assert_eq!(app.settings_account.as_ref(), Some(&second));
+        app.account_mut().settings.accent_rgb = Some([10, 20, 30]);
+        app.apply(Action::Open(Page::Chats), &ctx);
+        assert_eq!(app.account().id, first);
+        assert_eq!(app.accounts[0].settings.accent_rgb, None);
+        assert_eq!(app.accounts[1].settings.accent_rgb, Some([10, 20, 30]));
+        assert!(app.unified_inbox_visible());
+
+        app.apply(Action::Open(Page::Settings), &ctx);
+        app.apply(Action::SetSettingsAccount(Some(second.clone())), &ctx);
+        app.apply(Action::SetInboxScope(Some(second.clone())), &ctx);
+        assert_eq!(app.page, Page::Chats);
+        assert_eq!(app.account().id, second);
+        assert!(!app.unified_inbox_visible());
     }
 
     #[test]
