@@ -947,9 +947,7 @@ fn list(app: &mut App, ui: &mut egui::Ui) {
     }
     let chats: Vec<Chat> = app.visible_chats().into_iter().cloned().collect();
     if chats.is_empty() {
-        // The favorites title is translated, so it is bound here: the tuple
-        // below borrows it for this frame, and every other arm stays a literal.
-        let favorites_title;
+        use crate::i18n::gettext;
         let (title, body) = if app.show_archived {
             ("Nothing archived", "Archived chats appear here.")
         } else if app.chat_filter != ChatFilter::All {
@@ -957,10 +955,7 @@ fn list(app: &mut App, ui: &mut egui::Ui) {
                 ChatFilter::Unread => "No unread chats",
                 ChatFilter::Private => "No private chats",
                 ChatFilter::Channels => "No channels",
-                ChatFilter::Favorites => {
-                    favorites_title = crate::i18n::gettext(app.locale, "No favorites yet");
-                    favorites_title.as_ref()
-                }
+                ChatFilter::Favorites => "No favorites yet",
                 _ => "No groups",
             };
             (title, "Choose All to see every chat.")
@@ -972,7 +967,13 @@ fn list(app: &mut App, ui: &mut egui::Ui) {
                 "Use New chat to message a contact or yourself.",
             )
         };
-        widgets::empty_state(ui, &palette, Icon::MessageCircle, title, body);
+        widgets::empty_state(
+            ui,
+            &palette,
+            Icon::MessageCircle,
+            &gettext(app.locale, title),
+            &gettext(app.locale, body),
+        );
         return;
     }
     // Rows touch: one clickable surface from top to bottom, no gaps or rules.
@@ -1780,7 +1781,12 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
     response
 }
 
-pub(super) fn show_row_menu(app: &mut App, ui: &mut egui::Ui, chat: &Chat, response: &egui::Response) {
+pub(super) fn show_row_menu(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    chat: &Chat,
+    response: &egui::Response,
+) {
     let menu_palette = app.palette;
     // Every row is measured in the reader's language, so the menu is as wide
     // as its longest label there. Labels measured in English cut a longer
@@ -2411,9 +2417,9 @@ fn mute_menu(app: &mut App, ui: &mut egui::Ui, palette: &Palette, chat: &Chat, n
 fn voice_speed_menu(app: &mut App, ui: &mut egui::Ui, palette: &Palette, chat: &Chat) {
     let options: Vec<(Option<f32>, String)> = std::iter::once((
         None,
-        format!(
-            "Default ({})",
-            crate::audio::speed_label(app.settings.voice_speed)
+        crate::i18n::gettext(locale, "Default ({speed})").replace(
+            "{speed}",
+            &crate::audio::speed_label(app.settings.voice_speed),
         ),
     ))
     .chain(
