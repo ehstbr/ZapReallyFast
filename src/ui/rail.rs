@@ -25,7 +25,6 @@ const PLATE: f32 = 36.0;
 /// A destination's icon.
 const ICON: f32 = 20.0;
 /// Our avatar at the foot of the rail.
-const AVATAR: f32 = 32.0;
 /// Space above the first destination, as the list header's own margin, and
 /// between the bottom group's plates, the avatar and the window's edge.
 const GAP: f32 = 8.0;
@@ -192,7 +191,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
         .into_iter()
         .filter(|destination| destination.offered(app))
         .collect();
-        let foot = bottom.len() as f32 * (PLATE + GAP) + GAP + AVATAR + GAP;
+        let foot = bottom.len() as f32 * (PLATE + GAP) + GAP;
         let minimum = 2.0 * CELL
             + foot
             + if hidden {
@@ -240,10 +239,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
                     ui.add_space(GAP);
                     destination_button(app, ui, &palette, destination, PLATE);
                 }
-                ui.add_space(GAP);
-                ui.vertical_centered(|ui| {
-                    super::accounts::avatar_button(app, ui, AVATAR).tab_stop(Stop::Profile);
-                });
             });
     });
     let rect = response.response.rect;
