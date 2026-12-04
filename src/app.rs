@@ -2031,11 +2031,12 @@ impl App {
         self.restore_composer();
         // Labels belong to their account: show the one this account showed.
         self.label_filter = self.remembered_label();
-        // The Calls tab stays open on the other account's calls.
+        // Account-scoped lists stay open and fetch the new account's data.
         if self.page == Page::Calls {
             self.backend.send(Command::LoadCallLog);
         } else {
             self.page = Page::Chats;
+            self.reload_lists();
         }
         self.save_roster();
         self.wallpaper_image.reload();
@@ -7691,9 +7692,12 @@ impl App {
                 } else if !self.can_select_global_inbox() {
                     return;
                 }
+                let keep_list = scope.is_some() && (self.page == Page::Calls || self.show_starred);
                 self.close_locked_folder();
                 self.show_archived = false;
-                self.show_starred = false;
+                if !keep_list {
+                    self.show_starred = false;
+                }
                 self.settings.unified_inbox = scope.is_none();
                 self.settings_account = None;
                 self.settings_return_account = None;
@@ -7701,7 +7705,9 @@ impl App {
                     self.unified_search.clear();
                     self.unified_filter = ChatFilter::All;
                 }
-                self.apply(Action::Open(Page::Chats), ctx);
+                if !keep_list {
+                    self.apply(Action::Open(Page::Chats), ctx);
+                }
                 self.mark_settings_dirty();
             }
             Action::SetUnifiedFilter(filter) => self.unified_filter = filter,
@@ -14990,6 +14996,38 @@ mod tests {
         assert_eq!(app.page, Page::Chats);
         assert_eq!(app.account().id, second);
         assert!(!app.unified_inbox_visible());
+    }
+
+    #[test]
+    fn unified_inbox_account_selection_keeps_calls_and_starred_open() {
+        for page in [Page::Calls, Page::Chats] {
+            let dir = tempfile::tempdir().unwrap();
+            let (mut app, mut commands) = two_accounts(dir.path());
+            app.accounts[0].link = LinkStatus::Connected;
+            let second = app.accounts[1].id.clone();
+            let ctx = egui::Context::default();
+            app.apply(Action::SetInboxScope(None), &ctx);
+            if page == Page::Calls {
+                app.apply(Action::Open(Page::Calls), &ctx);
+            } else {
+                app.apply(Action::ToggleStarred, &ctx);
+            }
+
+            app.apply(Action::SetInboxScope(Some(second.clone())), &ctx);
+
+            assert_eq!(app.page, page);
+            assert_eq!(app.show_starred, page == Page::Chats);
+            assert_eq!(app.account().id, second);
+            assert!(!app.global_inbox_selected());
+            assert!(
+                std::iter::from_fn(|| commands.try_recv().ok()).any(|command| {
+                    matches!(
+                        (&page, command),
+                        (Page::Calls, Command::LoadCallLog) | (Page::Chats, Command::LoadStarred)
+                    )
+                })
+            );
+        }
     }
 
     #[test]
