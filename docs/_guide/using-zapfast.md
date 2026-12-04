@@ -1017,8 +1017,10 @@ Shift+Tab bring the focused button into view, too.
 
 With at least two linked accounts, choose **All accounts** from the account
 switcher at the bottom of the rail to see the combined chat list. The switcher
-shows the inbox icon while you open chats from this list. Pick a number from
-the same menu to see its own inbox.
+shows the inbox icon while you open chats from this list. The account avatar
+and its colored outline appear in both the list and the conversation header.
+Right-click a chat to open the menu for the account that owns it. Pick a
+number from the account switcher to see its own inbox.
 
 ## Notifications and the tray
 
