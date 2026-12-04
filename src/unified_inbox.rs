@@ -44,7 +44,10 @@ pub fn rows(accounts: &[Account], filter: ChatFilter, query: &str) -> Vec<InboxC
     let mut entries = Vec::new();
     for account in accounts.iter().filter(|account| account.is_linked()) {
         for chat in &account.chats {
-            let draft = account.drafts.get(&chat.id).is_some_and(|s| !s.trim().is_empty())
+            let draft = account
+                .drafts
+                .get(&chat.id)
+                .is_some_and(|s| !s.trim().is_empty())
                 || account.attachment_drafts.contains_key(&chat.id)
                 || account.open_chat.as_ref() == Some(&chat.id);
             if !eligible(chat, draft, !needle.is_empty(), filter) {
@@ -53,9 +56,10 @@ pub fn rows(accounts: &[Account], filter: ChatFilter, query: &str) -> Vec<InboxC
             if !needle.is_empty()
                 && !crate::util::search_key(&title(account, chat)).contains(&needle)
                 && !chat.phone().is_some_and(|phone| phone.contains(&needle))
-                && !chat.last.as_ref().is_some_and(|last| {
-                    crate::util::search_key(&last.summary).contains(&needle)
-                })
+                && !chat
+                    .last
+                    .as_ref()
+                    .is_some_and(|last| crate::util::search_key(&last.summary).contains(&needle))
             {
                 continue;
             }
@@ -63,15 +67,26 @@ pub fn rows(accounts: &[Account], filter: ChatFilter, query: &str) -> Vec<InboxC
         }
     }
     entries.sort_by(|(a, x), (b, y)| {
-        y.pinned.cmp(&x.pinned)
-            .then_with(|| if x.pinned && y.pinned { y.pinned_at.cmp(&x.pinned_at) } else { std::cmp::Ordering::Equal })
+        y.pinned
+            .cmp(&x.pinned)
+            .then_with(|| {
+                if x.pinned && y.pinned {
+                    y.pinned_at.cmp(&x.pinned_at)
+                } else {
+                    std::cmp::Ordering::Equal
+                }
+            })
             .then_with(|| y.last_activity.cmp(&x.last_activity))
             .then_with(|| a.id.as_str().cmp(b.id.as_str()))
             .then_with(|| x.id.cmp(&y.id))
     });
-    entries.into_iter().map(|(account, chat)| InboxChatId {
-        account: account.id.clone(), chat: chat.id.clone(),
-    }).collect()
+    entries
+        .into_iter()
+        .map(|(account, chat)| InboxChatId {
+            account: account.id.clone(),
+            chat: chat.id.clone(),
+        })
+        .collect()
 }
 
 /// Unread count of visible ordinary chats, including muted chats. This is
@@ -80,7 +95,11 @@ pub fn unread_count(account: &Account) -> usize {
     if !account.is_linked() {
         return 0;
     }
-    account.chats.iter().filter(|chat| eligible(chat, false, false, ChatFilter::Unread)).count()
+    account
+        .chats
+        .iter()
+        .filter(|chat| eligible(chat, false, false, ChatFilter::Unread))
+        .count()
 }
 
 #[cfg(test)]
@@ -93,7 +112,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let dirs = AppDirs::under(dir.path());
         let make = |id: &str| {
-            let (mut a, _) = Account::detached(&dirs, AccountId::parse(id).unwrap(), AccountSettings::default()).unwrap();
+            let (mut a, _) = Account::detached(
+                &dirs,
+                AccountId::parse(id).unwrap(),
+                AccountSettings::default(),
+            )
+            .unwrap();
             a.link = LinkStatus::Connected;
             a
         };
@@ -105,7 +129,10 @@ mod tests {
         first.chats.push(same.clone());
         same.last_activity = 2;
         second.chats.push(same.clone());
-        let mut locked = Chat::new("15550000002@s.whatsapp.net".into(), "Private fixture".into());
+        let mut locked = Chat::new(
+            "15550000002@s.whatsapp.net".into(),
+            "Private fixture".into(),
+        );
         locked.locked = true;
         locked.unread = 9;
         second.chats.push(locked.clone());
