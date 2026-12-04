@@ -1015,6 +1015,11 @@ the button under **Calls** brings the full list back.
 In a short window, scroll the rail to reach its lower buttons. Tab and
 Shift+Tab bring the focused button into view, too.
 
+With at least two linked accounts, choose **All accounts** from the account
+switcher at the bottom of the rail to see the combined chat list. The switcher
+shows the inbox icon while you open chats from this list. Pick a number from
+the same menu to see its own inbox.
+
 ## Notifications and the tray
 
 Closing the window keeps ZapFast linked in the tray, unless **Keep running when
