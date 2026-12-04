@@ -24,33 +24,62 @@ pub(super) fn scope_bar(app: &mut App, ui: &mut egui::Ui) {
     let total: usize = app.accounts.iter().map(unified_inbox::unread_count).sum();
     let _ = widgets::chip_scroll_row(ui, "inbox-account-scopes", |ui| {
         ui.horizontal(|ui| {
-            if widgets::filter_chip(ui, &palette, all_accounts(app.locale), total, global).clicked() {
+            if widgets::filter_chip(ui, &palette, all_accounts(app.locale), total, global).clicked()
+            {
                 app.actions.push(Action::SetInboxScope(None));
             }
             for (index, account) in app.accounts.iter_mut().enumerate() {
-                if !account.is_linked() { continue; }
+                if !account.is_linked() {
+                    continue;
+                }
                 let name = account.display_label(app.locale);
                 let me = account.me.clone().unwrap_or_default();
                 let image = (!me.is_empty()).then(|| account.avatar(&me)).flatten();
                 let count = unified_inbox::unread_count(account);
                 let label = format!("{} · {}", name, count);
-                let (rect, response) = ui.push_id(("inbox-account", account.id.as_str()), |ui| {
-                    ui.allocate_exact_size(vec2(40.0, 34.0), Sense::click())
-                }).inner;
+                let (rect, response) = ui
+                    .push_id(("inbox-account", account.id.as_str()), |ui| {
+                        ui.allocate_exact_size(vec2(40.0, 34.0), Sense::click())
+                    })
+                    .inner;
                 theme::reveal_focus(&response);
                 let avatar = Rect::from_center_size(rect.center(), Vec2::splat(27.0));
                 widgets::paint_avatar(ui, &palette, avatar, &name, &me, image.as_deref());
-                ui.painter().circle_stroke(avatar.center(), 14.5, egui::Stroke::new(
-                    if !global && index == app.active { 2.5 } else { 1.2 },
-                    palette.avatar(crate::util::hue(account.id.as_str())),
-                ));
+                ui.painter().circle_stroke(
+                    avatar.center(),
+                    14.5,
+                    egui::Stroke::new(
+                        if !global && index == app.active {
+                            2.5
+                        } else {
+                            1.2
+                        },
+                        palette.avatar(crate::util::hue(account.id.as_str())),
+                    ),
+                );
                 if count > 0 {
-                    widgets::badge(ui, &palette, rect.right_top() + vec2(-7.0, 8.0), u32::try_from(count).unwrap_or(u32::MAX), false);
+                    widgets::badge(
+                        ui,
+                        &palette,
+                        rect.right_top() + vec2(-7.0, 8.0),
+                        u32::try_from(count).unwrap_or(u32::MAX),
+                        false,
+                    );
                 }
-                response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), !global && index == app.active, &label));
-                let detail = account.phone().map_or(label.clone(), |phone| format!("{label}\n{phone}"));
+                response.widget_info(|| {
+                    egui::WidgetInfo::selected(
+                        egui::Role::Button,
+                        ui.is_enabled(),
+                        !global && index == app.active,
+                        &label,
+                    )
+                });
+                let detail = account
+                    .phone()
+                    .map_or(label.clone(), |phone| format!("{label}\n{phone}"));
                 if response.on_hover_text(detail).clicked() {
-                    app.actions.push(Action::SetInboxScope(Some(account.id.clone())));
+                    app.actions
+                        .push(Action::SetInboxScope(Some(account.id.clone())));
                 }
             }
         });
@@ -62,8 +91,15 @@ pub(super) fn search_and_filters(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let width = ui.available_width();
     use super::focus::{Stop, TabStop};
-    let response = widgets::search_field(ui, &palette, egui::Id::unique("unified-chat-search"),
-        &mut app.unified_search, gettext(app.locale, "Search").as_ref(), width).tab_stop(Stop::Search);
+    let response = widgets::search_field(
+        ui,
+        &palette,
+        egui::Id::unique("unified-chat-search"),
+        &mut app.unified_search,
+        gettext(app.locale, "Search").as_ref(),
+        width,
+    )
+    .tab_stop(Stop::Search);
     if app.focus_search && ui.is_enabled() {
         app.focus_search = false;
         response.request_focus();
@@ -72,7 +108,15 @@ pub(super) fn search_and_filters(app: &mut App, ui: &mut egui::Ui) {
     let _ = widgets::chip_scroll_row(ui, "unified-chat-filters", |ui| {
         ui.horizontal(|ui| {
             for filter in ChatFilter::EVERY {
-                if widgets::filter_chip(ui, &palette, filter.label(app.locale).as_ref(), 0, app.unified_filter == filter).clicked() {
+                if widgets::filter_chip(
+                    ui,
+                    &palette,
+                    filter.label(app.locale).as_ref(),
+                    0,
+                    app.unified_filter == filter,
+                )
+                .clicked()
+                {
                     app.actions.push(Action::SetUnifiedFilter(filter));
                 }
             }
@@ -83,46 +127,97 @@ pub(super) fn search_and_filters(app: &mut App, ui: &mut egui::Ui) {
 pub(super) fn list(app: &mut App, ui: &mut egui::Ui, compact: bool) {
     let rows = unified_inbox::rows(&app.accounts, app.unified_filter, &app.unified_search);
     if rows.is_empty() && !compact {
-        widgets::empty_state(ui, &app.palette, Icon::MessageCircle, "No chats yet", "Choose All to see every chat.");
+        widgets::empty_state(
+            ui,
+            &app.palette,
+            Icon::MessageCircle,
+            "No chats yet",
+            "Choose All to see every chat.",
+        );
         return;
     }
     let height = if compact { 52.0 } else { theme::ROW_HEIGHT };
     ui.spacing_mut().item_spacing.y = 0.0;
-    let carried = if ui.is_enabled() { app.scroll_route.take(crate::app::ScrollPane::Chats) } else { 0.0 };
+    let carried = if ui.is_enabled() {
+        app.scroll_route.take(crate::app::ScrollPane::Chats)
+    } else {
+        0.0
+    };
     let output = egui::ScrollArea::vertical()
-        .id_salt(if compact { "unified-chat-rail" } else { "unified-chat-list" })
+        .id_salt(if compact {
+            "unified-chat-rail"
+        } else {
+            "unified-chat-list"
+        })
         .auto_shrink([false, false])
         .min_scrolled_height(0.0)
         .show_rows(ui, height, rows.len(), |ui, range| {
             if carried != 0.0 {
-                ui.scroll_with_delta_animation(vec2(0.0, carried), egui::style::ScrollAnimation::none());
+                ui.scroll_with_delta_animation(
+                    vec2(0.0, carried),
+                    egui::style::ScrollAnimation::none(),
+                );
             }
             for key in &rows[range] {
-                ui.push_id(("unified-chat", key.account.as_str(), key.chat.as_str()), |ui| {
-                    row(app, ui, key, compact, height);
-                });
+                ui.push_id(
+                    ("unified-chat", key.account.as_str(), key.chat.as_str()),
+                    |ui| {
+                        row(app, ui, key, compact, height);
+                    },
+                );
             }
         });
-    app.scroll_route.place(crate::app::ScrollPane::Chats, output.inner_rect);
+    app.scroll_route
+        .place(crate::app::ScrollPane::Chats, output.inner_rect);
 }
 
 fn row(app: &mut App, ui: &mut egui::Ui, key: &InboxChatId, compact: bool, height: f32) {
     let palette = app.palette;
     let locale = app.locale;
     let selected = app.account().id == key.account && app.open_chat.as_ref() == Some(&key.chat);
-    let Some(account) = app.accounts.iter_mut().find(|a| a.id == key.account) else { return; };
-    let Some(chat) = account.chats.iter().find(|c| c.id == key.chat && !c.locked && !c.archived).cloned() else { return; };
+    let Some(account) = app.accounts.iter_mut().find(|a| a.id == key.account) else {
+        return;
+    };
+    let Some(chat) = account
+        .chats
+        .iter()
+        .find(|c| c.id == key.chat && !c.locked && !c.archived)
+        .cloned()
+    else {
+        return;
+    };
     let title = unified_inbox::title(account, &chat);
     let owner = account.display_label(locale);
     let me = account.me.clone().unwrap_or_default();
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
     theme::reveal_focus(&response);
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, format!("{title} · {owner} · {}", chat.unread)));
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::Role::Button,
+            ui.is_enabled(),
+            selected,
+            format!("{title} · {owner} · {}", chat.unread),
+        )
+    });
     if ui.is_rect_visible(rect) {
         if selected || response.hovered() {
-            widgets::row_highlight(ui, &palette, rect, if selected { palette.surface_active } else { palette.surface_hover });
+            widgets::row_highlight(
+                ui,
+                &palette,
+                rect,
+                if selected {
+                    palette.surface_active
+                } else {
+                    palette.surface_hover
+                },
+            );
         }
-        let center = if compact { rect.center() } else { pos2(rect.left() + 38.0, rect.center().y) };
+        let center = if compact {
+            rect.center()
+        } else {
+            pos2(rect.left() + 38.0, rect.center().y)
+        };
         let avatar = Rect::from_center_size(center, Vec2::splat(if compact { 36.0 } else { 48.0 }));
         let picture = account.avatar(&key.chat);
         widgets::paint_avatar(ui, &palette, avatar, &title, &key.chat, picture.as_deref());
@@ -130,26 +225,75 @@ fn row(app: &mut App, ui: &mut egui::Ui, key: &InboxChatId, compact: bool, heigh
         let badge_center = avatar.right_bottom() - vec2(size * 0.28, size * 0.28);
         let badge = Rect::from_center_size(badge_center, Vec2::splat(size));
         let owner_picture = (!me.is_empty()).then(|| account.avatar(&me)).flatten();
-        ui.painter().circle_filled(badge_center, size / 2.0 + 2.0, palette.panel);
+        ui.painter()
+            .circle_filled(badge_center, size / 2.0 + 2.0, palette.panel);
         widgets::paint_avatar(ui, &palette, badge, &owner, &me, owner_picture.as_deref());
-        ui.painter().circle_stroke(badge_center, size / 2.0 + 0.8, egui::Stroke::new(1.5, palette.avatar(crate::util::hue(key.account.as_str()))));
+        ui.painter().circle_stroke(
+            badge_center,
+            size / 2.0 + 0.8,
+            egui::Stroke::new(1.5, palette.avatar(crate::util::hue(key.account.as_str()))),
+        );
         if !compact {
             let left = rect.left() + 76.0;
             let right = rect.right() - 14.0;
-            let stamp = if chat.last_activity > 0 { crate::util::chat_stamp(locale, chat.last_activity) } else { String::new() };
-            let stamp = ui.painter().layout_no_wrap(stamp, theme::regular(11.5), palette.dim);
-            ui.painter().galley(pos2(right - stamp.size().x, rect.top() + 14.0), stamp.clone(), palette.dim);
+            let stamp = if chat.last_activity > 0 {
+                crate::util::chat_stamp(locale, chat.last_activity)
+            } else {
+                String::new()
+            };
+            let stamp = ui
+                .painter()
+                .layout_no_wrap(stamp, theme::regular(11.5), palette.dim);
+            ui.painter().galley(
+                pos2(right - stamp.size().x, rect.top() + 14.0),
+                stamp.clone(),
+                palette.dim,
+            );
             let name_width = (right - left - stamp.size().x - 8.0).max(0.0);
-            widgets::line(ui, &title, theme::medium(14.5), palette.text, name_width, 1).paint(ui, pos2(left, rect.top() + 14.0), palette.text);
-            let unread_width = widgets::unread_indicator(ui, &palette, pos2(right - 10.0, rect.top() + 46.0), chat.unread, chat.marked_unread, chat.muted(crate::util::now()));
+            widgets::line(ui, &title, theme::medium(14.5), palette.text, name_width, 1).paint(
+                ui,
+                pos2(left, rect.top() + 14.0),
+                palette.text,
+            );
+            let unread_width = widgets::unread_indicator(
+                ui,
+                &palette,
+                pos2(right - 10.0, rect.top() + 46.0),
+                chat.unread,
+                chat.marked_unread,
+                chat.muted(crate::util::now()),
+            );
             let preview = chat.last.as_ref().map_or("", |last| last.summary.as_str());
-            widgets::line(ui, preview, theme::regular(12.5), palette.secondary, (right-left-unread_width-8.0).max(0.0), 1).paint(ui, pos2(left, rect.top() + 38.0), palette.secondary);
+            widgets::line(
+                ui,
+                preview,
+                theme::regular(12.5),
+                palette.secondary,
+                (right - left - unread_width - 8.0).max(0.0),
+                1,
+            )
+            .paint(ui, pos2(left, rect.top() + 38.0), palette.secondary);
         } else if chat.looks_unread() {
-            widgets::unread_indicator(ui, &palette, avatar.right_top(), chat.unread, chat.marked_unread, chat.muted(crate::util::now()));
+            widgets::unread_indicator(
+                ui,
+                &palette,
+                avatar.right_top(),
+                chat.unread,
+                chat.marked_unread,
+                chat.muted(crate::util::now()),
+            );
         }
     }
-    let detail = account.phone().map_or_else(|| owner.clone(), |phone| format!("{owner}\n{phone}"));
-    if response.on_hover_text(format!("{title}\n{detail}")).clicked() {
-        app.actions.push(Action::OpenUnifiedChat { account: key.account.clone(), chat: key.chat.clone() });
+    let detail = account
+        .phone()
+        .map_or_else(|| owner.clone(), |phone| format!("{owner}\n{phone}"));
+    if response
+        .on_hover_text(format!("{title}\n{detail}"))
+        .clicked()
+    {
+        app.actions.push(Action::OpenUnifiedChat {
+            account: key.account.clone(),
+            chat: key.chat.clone(),
+        });
     }
 }
