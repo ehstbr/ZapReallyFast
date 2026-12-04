@@ -710,11 +710,15 @@ the clipboard is only available while the window is open.
 
 ## Chats
 
-With two or more linked numbers, **All** above the chat list shows conversations
-from those accounts together. Each row shows the owning account on its avatar.
-When you open a chat in this view, the conversation header shows the sending
-number, or the account label while its number is unavailable. Select an account
-above the list to return to that account's own inbox.
+The account strip above the chat list shows a button for each linked account
+and an add-account button. With two or more linked numbers, its first icon
+opens **All accounts**. Opening a conversation keeps that view selected, and
+the conversation header identifies the sending number. The strip stays
+available in Calls and Settings.
+
+In **Settings**, open **Application** for shared preferences or select a
+specific account for its profile, privacy, notifications, and accent color.
+The account accent also appears on that number's badges in the unified inbox.
 
 Someone without a saved contact or profile name shows as their phone number. In
 a group that hides numbers, WhatsApp sends only a masked one such as
