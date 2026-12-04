@@ -7,6 +7,7 @@ use crate::model::{Action, ChatFilter};
 use crate::theme::{self, Icon};
 use crate::unified_inbox::{self, InboxChatId};
 
+use super::focus::{Stop, TabStop};
 use super::widgets;
 
 fn all_accounts(locale: Locale) -> &'static str {
@@ -18,15 +19,61 @@ fn all_accounts(locale: Locale) -> &'static str {
     }
 }
 
+pub(super) fn account_accent(
+    account: &crate::account::Account,
+    palette: &theme::Palette,
+) -> egui::Color32 {
+    account.settings.accent_rgb.map_or_else(
+        || palette.avatar(crate::util::hue(account.id.as_str())),
+        |[r, g, b]| egui::Color32::from_rgb(r, g, b),
+    )
+}
+
 pub(super) fn scope_bar(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
-    let global = app.unified_inbox_visible();
+    let multiple = app
+        .accounts
+        .iter()
+        .filter(|account| account.is_linked())
+        .count()
+        > 1;
+    let global = multiple && app.settings.unified_inbox;
     let total: usize = app.accounts.iter().map(unified_inbox::unread_count).sum();
     let _ = widgets::chip_scroll_row(ui, "inbox-account-scopes", |ui| {
         ui.horizontal(|ui| {
-            if widgets::filter_chip(ui, &palette, all_accounts(app.locale), total, global).clicked()
-            {
-                app.actions.push(Action::SetInboxScope(None));
+            if multiple {
+                let (rect, response) = ui.allocate_exact_size(vec2(36.0, 28.0), Sense::click());
+                let response = response.tab_stop(Stop::InboxScope);
+                theme::reveal_focus(&response);
+                if global || response.hovered() {
+                    widgets::row_highlight(
+                        ui,
+                        &palette,
+                        rect,
+                        if global {
+                            palette.surface_active
+                        } else {
+                            palette.surface_hover
+                        },
+                    );
+                }
+                theme::paint_icon(ui, Icon::Archive, rect, 17.0, palette.text);
+                let label = all_accounts(app.locale);
+                response.widget_info(|| {
+                    egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), global, label)
+                });
+                if total > 0 {
+                    widgets::badge(
+                        ui,
+                        &palette,
+                        rect.right_top() + vec2(-6.0, 7.0),
+                        u32::try_from(total).unwrap_or(u32::MAX),
+                        false,
+                    );
+                }
+                if response.on_hover_text(label).clicked() {
+                    app.actions.push(Action::SetInboxScope(None));
+                }
             }
             for (index, account) in app.accounts.iter_mut().enumerate() {
                 if !account.is_linked() {
@@ -36,25 +83,34 @@ pub(super) fn scope_bar(app: &mut App, ui: &mut egui::Ui) {
                 let me = account.me.clone().unwrap_or_default();
                 let image = (!me.is_empty()).then(|| account.avatar(&me)).flatten();
                 let count = unified_inbox::unread_count(account);
-                let label = format!("{} · {}", name, count);
+                let mut label = format!("{name} · {count}");
+                if !account.settings.notifications {
+                    label.push_str(", ");
+                    label.push_str(&gettext(app.locale, "notifications muted"));
+                }
                 let (rect, response) = ui
                     .push_id(("inbox-account", account.id.as_str()), |ui| {
-                        ui.allocate_exact_size(vec2(40.0, 34.0), Sense::click())
+                        ui.allocate_exact_size(vec2(36.0, 28.0), Sense::click())
                     })
                     .inner;
+                let response = response.tab_stop(if index == app.active {
+                    Stop::Profile
+                } else {
+                    Stop::OtherAccount(index)
+                });
                 theme::reveal_focus(&response);
-                let avatar = Rect::from_center_size(rect.center(), Vec2::splat(27.0));
+                let avatar = Rect::from_center_size(rect.center(), Vec2::splat(22.0));
                 widgets::paint_avatar(ui, &palette, avatar, &name, &me, image.as_deref());
                 ui.painter().circle_stroke(
                     avatar.center(),
-                    14.5,
+                    12.0,
                     egui::Stroke::new(
                         if !global && index == app.active {
                             2.5
                         } else {
                             1.2
                         },
-                        palette.avatar(crate::util::hue(account.id.as_str())),
+                        account_accent(account, &palette),
                     ),
                 );
                 if count > 0 {
@@ -82,15 +138,27 @@ pub(super) fn scope_bar(app: &mut App, ui: &mut egui::Ui) {
                         .push(Action::SetInboxScope(Some(account.id.clone())));
                 }
             }
+            if theme::icon_button(
+                ui,
+                Icon::Plus,
+                16.0,
+                palette.secondary,
+                palette.text,
+                &gettext(app.locale, "Add account"),
+            )
+            .tab_stop(Stop::AddAccount)
+            .clicked()
+            {
+                app.actions.push(Action::AddAccount);
+            }
         });
     });
-    ui.add_space(5.0);
+    ui.add_space(3.0);
 }
 
 pub(super) fn search_and_filters(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let width = ui.available_width();
-    use super::focus::{Stop, TabStop};
     let response = widgets::search_field(
         ui,
         &palette,
@@ -231,7 +299,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, key: &InboxChatId, compact: bool, heigh
         ui.painter().circle_stroke(
             badge_center,
             size / 2.0 + 0.8,
-            egui::Stroke::new(1.5, palette.avatar(crate::util::hue(key.account.as_str()))),
+            egui::Stroke::new(1.5, account_accent(account, &palette)),
         );
         if !compact {
             let left = rect.left() + 76.0;
