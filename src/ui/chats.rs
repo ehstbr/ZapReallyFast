@@ -290,6 +290,7 @@ fn new_call_header(app: &mut App, ui: &mut egui::Ui, title: f32, buttons: f32) {
 fn search_and_filters(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let width = ui.available_width();
+    super::unified_inbox::scope_bar(app, ui);
     if app.page == Page::Calls {
         let hint = crate::i18n::gettext(app.locale, "Search name or number");
         let (id, mut text) = if app.new_call {
@@ -318,12 +319,9 @@ fn search_and_filters(app: &mut App, ui: &mut egui::Ui) {
         }
         return;
     }
-    if app.unified_inbox_available() {
-        super::unified_inbox::scope_bar(app, ui);
-        if app.unified_inbox_visible() {
-            super::unified_inbox::search_and_filters(app, ui);
-            return;
-        }
+    if app.unified_inbox_visible() {
+        super::unified_inbox::search_and_filters(app, ui);
+        return;
     }
     let mut text = app.search.clone();
     let response = widgets::search_field(
