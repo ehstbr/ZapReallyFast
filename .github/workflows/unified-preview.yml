@@ -1,20 +1,8 @@
-name: Build desktop packages
+name: Build Linux DEB
 
 on:
   workflow_dispatch:
     inputs:
-      linux:
-        description: Build the Linux Debian package
-        type: boolean
-        default: true
-      windows:
-        description: Build the Windows MSI
-        type: boolean
-        default: true
-      macos:
-        description: Build the macOS DMG
-        type: boolean
-        default: true
       full_tests:
         description: Run the full Linux library test suite
         type: boolean
@@ -22,12 +10,13 @@ on:
 
 permissions:
   contents: read
+
 concurrency:
-  group: desktop-packages-${{ github.ref }}-${{ inputs.linux }}-${{ inputs.windows }}-${{ inputs.macos }}
+  group: package-linux-amd64-${{ github.ref }}
   cancel-in-progress: true
+
 jobs:
   linux-amd64:
-    if: ${{ inputs.linux }}
     runs-on: ubuntu-24.04
     container: debian:12
     timeout-minutes: 100
@@ -97,104 +86,6 @@ jobs:
           name: zapfast-linux-${{ github.sha }}
           path: |
             dist/*.deb
-            dist/SHA256SUMS
-            dist/SOURCE_COMMIT
-          if-no-files-found: error
-          retention-days: 14
-
-  windows-amd64:
-    if: ${{ inputs.windows }}
-    runs-on: windows-latest
-    timeout-minutes: 100
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: '4.0'
-      - name: Build the application and MSI
-        shell: pwsh
-        run: |
-          if (-not (Select-String -Path src/updates.rs -SimpleMatch 'pub const ENABLED: bool = false;')) {
-            throw 'The upstream updater must be disabled for fork packages.'
-          }
-          # Ruby's environment can place Cygwin Perl ahead of native Perl.
-          # OpenSSL's MSVC configuration requires a Perl that uses Windows paths.
-          $nativePerl = Get-Command perl.exe -All -ErrorAction SilentlyContinue | Where-Object {
-            (& $_.Source -e 'print $^O') -eq 'MSWin32'
-          } | Select-Object -First 1
-          if ($null -eq $nativePerl) {
-            throw 'Native Windows Perl is required to build OpenSSL with MSVC.'
-          }
-          $env:Path = "$(Split-Path -Parent $nativePerl.Source);$env:Path"
-          perl -e 'die "Expected native Windows Perl" unless $^O eq "MSWin32";'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo build --locked --release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet tool install --global wix --version 5.0.2
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $env:Path += ";$env:USERPROFILE\.dotnet\tools"
-          wix extension add --global WixToolset.Util.wixext/5.0.2
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
-          New-Item -ItemType Directory -Force dist, dist/windows-input | Out-Null
-          Copy-Item target/release/zapfast.exe, README.md, LICENSE, THIRD-PARTY-NOTICES.md, packaging/windows/zapfast-installer.txt dist/windows-input/
-          $msi = "dist/zapfast-$version-windows-x64.msi"
-          ruby packaging/windows/msi.rb dist/windows-input $msi $version x64
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Test-Path $msi -PathType Leaf)) { throw 'MSI was not created.' }
-          "$env:GITHUB_SHA" | Set-Content dist/SOURCE_COMMIT
-          $hash = (Get-FileHash -Algorithm SHA256 $msi).Hash.ToLowerInvariant()
-          "$hash  $(Split-Path -Leaf $msi)" | Set-Content dist/SHA256SUMS
-      - uses: actions/upload-artifact@v7
-        with:
-          name: zapfast-windows-x64-${{ github.sha }}
-          path: |
-            dist/*.msi
-            dist/SHA256SUMS
-            dist/SOURCE_COMMIT
-          if-no-files-found: error
-          retention-days: 14
-
-  macos-universal:
-    if: ${{ inputs.macos }}
-    runs-on: macos-latest
-    timeout-minutes: 100
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: '4.0'
-      - name: Build and verify the macOS preview DMG
-        shell: bash
-        run: |
-          set -euo pipefail
-          grep -Fx 'pub const ENABLED: bool = false;' src/updates.rs
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin
-          cargo build --locked --release --target aarch64-apple-darwin
-          cargo build --locked --release --target x86_64-apple-darwin
-
-          mkdir -p dist
-          payload=$(mktemp -d)
-          trap 'rm -rf "$payload"' EXIT
-          lipo -create target/aarch64-apple-darwin/release/zapfast \
-            target/x86_64-apple-darwin/release/zapfast -output "$payload/zapfast"
-          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
-          app="$payload/input/ZapFast.app"
-          bash packaging/macos/bundle.sh "$payload/zapfast" "$app" "$version"
-          lipo "$app/Contents/MacOS/zapfast" -verify_arch x86_64 arm64
-          codesign --verify --strict --deep "$app"
-          cp README.md LICENSE THIRD-PARTY-NOTICES.md "$payload/input/"
-          dmg="zapfast-$version-macos-universal-preview.dmg"
-          ruby packaging/macos/dmg.rb "$payload/input" "$dmg"
-          mv "$dmg" dist/
-          printf '%s\n' "$GITHUB_SHA" > dist/SOURCE_COMMIT
-          (cd dist && shasum -a 256 "$dmg" > SHA256SUMS)
-      - uses: actions/upload-artifact@v7
-        with:
-          name: zapfast-macos-universal-${{ github.sha }}
-          path: |
-            dist/*.dmg
             dist/SHA256SUMS
             dist/SOURCE_COMMIT
           if-no-files-found: error
