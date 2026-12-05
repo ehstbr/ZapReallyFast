@@ -6,54 +6,20 @@ nav_order: 2
 
 ## Install
 
-The [Download page](/download/) has packages and archives for Linux,
-macOS, and Windows.
+The [Download page](/download/) has the Debian amd64 package. The package
+installs a launcher entry and the app icon.
 
-Or build from source with a recent stable [Rust](https://rustup.rs):
+To build from source on Debian or Ubuntu, install the development packages:
 
 ```sh
-git clone https://github.com/crmne/zapfast zapfast
+sudo apt install build-essential pkg-config cmake perl clang libclang-dev libasound2-dev libpipewire-0.3-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev
+git clone https://github.com/ehstbr/zapfast.git
 cd zapfast
-cargo install --path .
-zapfast
-```
-
-On Linux, `cargo install` puts the binary on your `PATH` but does not add a
-launcher entry. To get one (ZapFast under your application launcher, with its
-own icon and no terminal), install a release build instead:
-
-```sh
 cargo build --release --locked
-packaging/install-user.sh
 ```
 
-This installs the binary, the icon, and a desktop file under `~/.local` (or
-`$PREFIX`) and writes that desktop file's `Exec=` as the quoted full path to the
-binary it just installed, so the entry works even when `~/.local/bin` is not on
-the session's `PATH`. `install-user.sh` is Linux-only; on macOS and Windows a
-source build has no launcher integration.
-
-The build needs a C/C++ toolchain, CMake, and Perl (for the bundled
-OpenSSL); `rust-toolchain.toml` pins the Rust version. On Linux it also needs
-egui's development libraries, ALSA, and PipeWire with clang (the PipeWire
-output's bindings are generated at build time). libopus and the H.264 decoder
-build from source. On Arch Linux:
-
-```sh
-sudo pacman -S --needed alsa-lib pipewire clang libxkbcommon wayland cmake perl
-```
-
-On Debian 13, Ubuntu 24.04 or newer:
-
-```sh
-sudo apt install build-essential cmake perl clang libclang-dev libasound2-dev libpipewire-0.3-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev
-```
-
-With Nix, `nix develop` provides the toolchain and every native dependency,
-and `nix run .#zapfast` builds and runs it.
-
-The packaged desktop entry is `packaging/applications/zapfast.desktop`;
-`packaging/install-user.sh` derives the user copy above from it.
+The Rust toolchain is pinned in `rust-toolchain.toml`. To package the resulting
+binary, see the [maintainer packaging guide](https://github.com/ehstbr/zapfast/blob/main/PACKAGING.md).
 
 ## Link with your phone
 
