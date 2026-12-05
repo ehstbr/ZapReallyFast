@@ -488,9 +488,6 @@ pub fn lines(
     (title, body)
 }
 
-/// The bundle identifier packaging/macos gives the app.
-const MACOS_BUNDLE_ID: &str = "io.github.ehstbr.ZapReallyFast";
-
 /// The identity notifications are sent under. macOS refuses a client whose
 /// identity is not the running bundle's before it asks for permission, so a
 /// mismatch leaves the app out of Notification Center: no banners, no sound,
