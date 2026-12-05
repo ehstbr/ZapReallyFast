@@ -26,10 +26,10 @@ every configured input and recipe asset under `dist/`, then run
 `native-packages build --version 1.2.3 --target linux-amd64 --target linux-arm64`. Outputs go to
 `dist/packages/1.2.3`; use `--output` for a fresh destination when rebuilding.
 
-The fork provides separate manual GitHub Actions builds for
-[Linux Debian amd64](.github/workflows/build-linux.yml),
-[Windows x64 MSI](.github/workflows/build-windows.yml), and
-[universal macOS DMG](.github/workflows/build-macos.yml).
+The [Debian amd64 workflow](.github/workflows/build-deb.yml) runs on each push
+to `main` and can also be started manually. The
+[Windows x64 MSI](.github/workflows/build-windows.yml) and
+[universal macOS DMG](.github/workflows/build-macos.yml) builds run on demand.
 Each build uploads its own artifact. Each includes SHA-256 checksums and the
 source commit. The MSI is unsigned and the DMG uses an ad-hoc signature
 without notarization. These builds use the current ZapFast package identity.
