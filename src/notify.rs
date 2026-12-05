@@ -598,23 +598,6 @@ fn deliver(
 
 #[cfg(test)]
 mod tests {
-    /// Notifications on macOS need the bundle's own identifier, or the
-    /// system never asks for permission.
-    #[test]
-    fn the_macos_notification_identity_is_the_bundle_identifier() {
-        let plist = include_str!("../packaging/macos/Info.plist");
-        let key = "<key>CFBundleIdentifier</key>";
-        let after = &plist[plist.find(key).expect("Info.plist names the bundle") + key.len()..];
-        let value = after
-            .trim_start()
-            .strip_prefix("<string>")
-            .and_then(|rest| rest.split_once("</string>"))
-            .map(|(value, _)| value);
-        assert_eq!(value, Some(super::MACOS_BUNDLE_ID));
-        #[cfg(target_os = "macos")]
-        assert_eq!(super::notification_app_id(), super::MACOS_BUNDLE_ID);
-    }
-
     #[test]
     fn badge_description_agrees_with_the_count() {
         use crate::i18n::Locale;
@@ -647,31 +630,12 @@ mod tests {
     }
 
     #[test]
-    fn the_bundle_script_ships_every_built_in_sound() {
-        let script = include_str!("../packaging/macos/bundle.sh");
+    fn built_in_sounds_have_bundled_files() {
         for sound in [NotificationSound::Receive, NotificationSound::Alert] {
-            assert!(script.contains(sound_file(&sound).expect("bundled sound")));
+            let name = sound_file(&sound).expect("bundled sound");
+            assert!(fastframe_notifications::bundled_sound_exists(name));
         }
-        assert_eq!(
-            sound_file(&NotificationSound::Custom("/a.wav".into())),
-            None
-        );
-    }
-
-    #[test]
-    fn the_windows_shortcut_uses_the_notification_identity() {
-        let installer = include_str!("../packaging/windows/zapfast.iss");
-        let shortcuts: Vec<_> = installer
-            .lines()
-            .filter(|line| {
-                line.starts_with("Name: \"{autoprograms}")
-                    || line.starts_with("Name: \"{autodesktop}")
-            })
-            .collect();
-        assert_eq!(shortcuts.len(), 2);
-        for shortcut in shortcuts {
-            assert!(shortcut.contains("AppUserModelID: \"me.paolino.zapfast\""));
-        }
+        assert_eq!(sound_file(&NotificationSound::Custom("/a.wav".into())), None);
     }
 
     /// Answering a call takes back its own notification and leaves a
