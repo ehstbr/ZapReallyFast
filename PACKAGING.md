@@ -1,6 +1,6 @@
 # Debian packaging
 
-[Build Linux DEB](.github/workflows/build-deb.yml) runs on every push to
+[Build ZapReallyFast DEB](.github/workflows/build-deb.yml) runs on every push to
 `main` and can also be started manually. It builds on Debian 12 and uploads
 an amd64 `.deb` with its checksum and source commit to GitHub Actions.
 
@@ -10,9 +10,10 @@ run these commands from the repository root:
 ```sh
 cargo build --locked --release
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
-build_version="$version+fork.3.$(git rev-parse --short=12 HEAD)"
+build_version="$version+zapreallyfast.$(git rev-parse --short=12 HEAD)"
 bash packaging/unified-preview/build-deb.sh target/release/zapfast "$build_version" dist
 ```
 
-The installer uses the existing `zapfast` package name and the upstream
-updater is disabled for this fork.
+The `zapreallyfast` package replaces the old `zapfast` package. It retains the
+`zapfast` command and existing user data paths for compatible upgrades.
+The upstream updater is disabled.

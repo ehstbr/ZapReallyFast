@@ -239,7 +239,7 @@ pub(super) fn window(app: &mut App, ctx: &egui::Context) {
     ctx.show_viewport_immediate(
         id,
         egui::ViewportBuilder::default()
-            .with_title(format!("ZapFast — {title}"))
+            .with_title(format!("ZapReallyFast — {title}"))
             .with_inner_size([736.0, 700.0])
             .with_min_inner_size([440.0, 420.0]),
         |ui, _| {
@@ -1170,7 +1170,7 @@ fn sections(app: &App) -> Vec<Section> {
     let mut about_section = Section::new(translated(locale, "About"));
     about_section.block(
         vec![
-            "ZapFast".into(),
+            "ZapReallyFast".into(),
             translated(locale, "Keyboard shortcuts"),
             translated(locale, "Source code"),
         ],
@@ -2101,7 +2101,7 @@ fn about(app: &mut App, ui: &mut egui::Ui) {
         ui.vertical(|ui| {
             theme::text(
                 ui,
-                format!("ZapFast {}", env!("CARGO_PKG_VERSION")),
+                format!("ZapReallyFast {}", env!("CARGO_PKG_VERSION")),
                 theme::semibold(16.0),
                 palette.text,
             );

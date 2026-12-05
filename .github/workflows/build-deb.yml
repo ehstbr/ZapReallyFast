@@ -1,4 +1,4 @@
-name: Build Linux DEB
+name: Build ZapReallyFast DEB
 
 on:
   push:
@@ -61,12 +61,12 @@ jobs:
           cargo build --locked --release
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
           short=${GITHUB_SHA:0:12}
-          package_version="$version+fork.3.$short"
+          package_version="$version+zapreallyfast.$short"
           mkdir -p dist
           bash packaging/unified-preview/build-deb.sh target/release/zapfast "$package_version" dist
-          deb=$(find dist -maxdepth 1 -name 'zapfast_*_amd64.deb' -print -quit)
+          deb=$(find dist -maxdepth 1 -name 'zapreallyfast_*_amd64.deb' -print -quit)
           test -n "$deb"
-          test "$(dpkg-deb -f "$deb" Package)" = zapfast
+          test "$(dpkg-deb -f "$deb" Package)" = zapreallyfast
           test "$(dpkg-deb -f "$deb" Architecture)" = amd64
           test "$(dpkg-deb -f "$deb" Version)" = "$package_version"
           smoke=$(mktemp -d)
@@ -81,7 +81,7 @@ jobs:
           (cd dist && sha256sum ./*.deb > SHA256SUMS)
       - uses: actions/upload-artifact@v7
         with:
-          name: zapfast-linux-${{ github.sha }}
+          name: zapreallyfast-linux-${{ github.sha }}
           path: |
             dist/*.deb
             dist/SHA256SUMS

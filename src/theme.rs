@@ -1084,6 +1084,10 @@ pub fn circle_button(
 /// Draws the app's mark as it ships: the lit disc and the ink bubble of
 /// `packaging/icons/zapfast.svg`, rendered once per pixel size.
 pub fn mark(ui: &egui::Ui, center: egui::Pos2, diameter: f32) {
+    paint_mark(ui, center, diameter, Color32::WHITE);
+}
+
+fn paint_mark(ui: &egui::Ui, center: egui::Pos2, diameter: f32, tint: Color32) {
     let ctx = ui.ctx();
     let pixels = (diameter * ctx.pixels_per_point()).round().max(1.0) as usize;
     let id = egui::Id::unique(("zapfast-mark", pixels));
@@ -1103,23 +1107,12 @@ pub fn mark(ui: &egui::Ui, center: egui::Pos2, diameter: f32) {
     };
     let rect = egui::Rect::from_center_size(center, Vec2::splat(diameter));
     let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-    ui.painter().image(texture.id(), rect, uv, Color32::WHITE);
+    ui.painter().image(texture.id(), rect, uv, tint);
 }
 
-/// Draws the logo's shape in two flat colours, for the empty conversation's
-/// faint watermark.
-pub fn logo(ui: &egui::Ui, center: egui::Pos2, diameter: f32, disc: Color32, glyph: Color32) {
-    ui.painter().circle_filled(center, diameter / 2.0, disc);
-    // Match `packaging/icons/zapfast-small.svg`: the bubble sits a little
-    // right of and above the centre, where its tail balances it.
-    let icon_size = diameter * 0.674;
-    let icon_rect = egui::Rect::from_center_size(
-        center + Vec2::new(diameter * 0.009, -diameter * 0.009),
-        Vec2::splat(icon_size),
-    );
-    Icon::MessageCircle
-        .image(glyph, icon_size)
-        .paint_at(ui, icon_rect);
+/// Draws the branded mark as a subdued watermark in an empty conversation.
+pub fn logo(ui: &egui::Ui, center: egui::Pos2, diameter: f32) {
+    paint_mark(ui, center, diameter, Color32::from_white_alpha(69));
 }
 
 /// A button's label on one line. egui lays right-to-left text out in logical

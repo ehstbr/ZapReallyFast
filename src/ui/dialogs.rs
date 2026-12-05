@@ -1082,7 +1082,7 @@ fn about(app: &mut App, ui: &mut egui::Ui) {
         let (logo, _) = ui.allocate_exact_size(egui::Vec2::splat(44.0), egui::Sense::hover());
         theme::mark(ui, logo.center(), 44.0);
         ui.vertical(|ui| {
-            theme::text(ui, "ZapFast", theme::bold(17.0), palette.text);
+            theme::text(ui, "ZapReallyFast", theme::bold(17.0), palette.text);
             let version_label = crate::i18n::gettext(app.locale, "Version {version}")
                 .replace("{version}", env!("CARGO_PKG_VERSION"));
             theme::text(ui, version_label, theme::regular(13.0), palette.secondary);
@@ -1128,6 +1128,22 @@ fn about(app: &mut App, ui: &mut egui::Ui) {
         }
     });
     ui.add_space(4.0);
+    if theme::link(
+        ui,
+        "Eduardo Henrique Teixeira",
+        theme::medium(13.0),
+        palette.link,
+    )
+    .clicked()
+    {
+        app.actions
+            .push(Action::OpenUrl("https://github.com/ehstbr".to_owned()));
+    }
+    if theme::link(ui, "ZapFast", theme::medium(13.0), palette.link).clicked() {
+        app.actions.push(Action::OpenUrl(
+            "https://github.com/crmne/zapfast".to_owned(),
+        ));
+    }
     if super::widgets::credit(ui, &palette, app.locale) {
         app.actions
             .push(Action::OpenUrl(super::widgets::AUTHOR_URL.to_owned()));
