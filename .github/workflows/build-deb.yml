@@ -1,6 +1,8 @@
 name: Build Linux DEB
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       full_tests:
@@ -10,10 +12,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: package-linux-amd64-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   linux-amd64:
@@ -50,7 +48,7 @@ jobs:
       - name: Unified inbox focused tests
         run: cargo test --locked --lib --features demo unified_inbox -- --nocapture
       - name: Full library test suite
-        if: ${{ inputs.full_tests }}
+        if: ${{ github.event_name == 'push' || inputs.full_tests }}
         run: cargo test --locked --lib --features demo
       - name: Build and verify the Debian package
         shell: bash
