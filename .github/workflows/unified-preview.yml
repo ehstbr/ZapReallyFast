@@ -42,8 +42,7 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git rev-parse HEAD
           df -h
-      - name: Formatting report (advisory)
-        continue-on-error: true
+      - name: Formatting report
         run: cargo fmt --all --check
       - name: Unified inbox focused tests
         run: cargo test --locked --lib --features demo unified_inbox -- --nocapture
@@ -103,6 +102,17 @@ jobs:
           if (-not (Select-String -Path src/updates.rs -SimpleMatch 'pub const ENABLED: bool = false;')) {
             throw 'The upstream updater must be disabled for fork packages.'
           }
+          # Ruby's environment can place Cygwin Perl ahead of native Perl.
+          # OpenSSL's MSVC configuration requires a Perl that uses Windows paths.
+          $nativePerl = Get-Command perl.exe -All -ErrorAction SilentlyContinue | Where-Object {
+            (& $_.Source -e 'print $^O') -eq 'MSWin32'
+          } | Select-Object -First 1
+          if ($null -eq $nativePerl) {
+            throw 'Native Windows Perl is required to build OpenSSL with MSVC.'
+          }
+          $env:Path = "$(Split-Path -Parent $nativePerl.Source);$env:Path"
+          perl -e 'die "Expected native Windows Perl" unless $^O eq "MSWin32";'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo build --locked --release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet tool install --global wix --version 5.0.2
