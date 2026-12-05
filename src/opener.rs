@@ -90,7 +90,7 @@ pub struct DetachedLinks {
 #[cfg(all(unix, not(target_os = "macos")))]
 impl egui::plugin::Plugin for DetachedLinks {
     fn debug_name(&self) -> &'static str {
-        "zapfast-links"
+        "zapreallyfast-links"
     }
 
     fn output_hook(&mut self, _ctx: &egui::Context, output: &mut egui::FullOutput) {

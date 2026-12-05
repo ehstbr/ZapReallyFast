@@ -16,7 +16,7 @@ pub type Catalog = fastframe_theme::Catalog<Palette>;
 /// and stay isolated from the desktop and its files.
 pub const DESKTOP_THEMES: fastframe_theme::DesktopThemes = fastframe_theme::DesktopThemes {
     slug: "zapfast",
-    omarchy_template: include_str!("../contrib/omarchy/zapfast.json.tpl"),
+    omarchy_template: include_str!("../contrib/omarchy/zapreallyfast.json.tpl"),
     // Every template ZapFast shipped before, so an untouched copy installed
     // by an older release is replaced with the current one.
     omarchy_previous_templates: &[include_str!(
@@ -1082,7 +1082,7 @@ pub fn circle_button(
 }
 
 /// Draws the app's mark as it ships: the lit disc and the ink bubble of
-/// `packaging/icons/zapfast.svg`, rendered once per pixel size.
+/// `packaging/icons/zapreallyfast.svg`, rendered once per pixel size.
 pub fn mark(ui: &egui::Ui, center: egui::Pos2, diameter: f32) {
     paint_mark(ui, center, diameter, Color32::WHITE);
 }
@@ -1983,7 +1983,7 @@ mod tests {
     /// renders as Omarchy's own renderer does.
     #[test]
     fn the_omarchy_template_renders_like_omarchy_in_light_and_dark_themes() {
-        const TEMPLATE: &str = include_str!("../contrib/omarchy/zapfast.json.tpl");
+        const TEMPLATE: &str = include_str!("../contrib/omarchy/zapreallyfast.json.tpl");
         for (colors, expected) in [
             (
                 include_str!("../tests/fixtures/omarchy/catppuccin.tsv"),
@@ -2015,7 +2015,7 @@ mod tests {
     #[test]
     fn the_shipped_omarchy_hook_has_not_drifted() {
         assert_eq!(
-            include_str!("../contrib/omarchy/zapfast-theme").replace("\r\n", "\n"),
+            include_str!("../contrib/omarchy/zapreallyfast-theme").replace("\r\n", "\n"),
             fastframe_theme::omarchy::hook_script("zapfast")
         );
     }

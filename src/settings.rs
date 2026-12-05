@@ -619,9 +619,9 @@ impl Default for Settings {
 ///    mode) become [`WallpaperColor::Theme`], the new default.
 pub const SETTINGS_VERSION: u32 = 1;
 
-/// Optional build-time GIPHY key from `ZAPFAST_GIPHY_KEY`.
+/// Optional build-time GIPHY key from `ZAPREALLYFAST_GIPHY_KEY`.
 /// The previous name remains accepted for existing build setups.
-pub const BUILT_IN_GIPHY_KEY: Option<&str> = match option_env!("ZAPFAST_GIPHY_KEY") {
+pub const BUILT_IN_GIPHY_KEY: Option<&str> = match option_env!("ZAPREALLYFAST_GIPHY_KEY") {
     Some(key) if !key.is_empty() => Some(key),
     _ => option_env!("FASTSAPP_GIPHY_KEY"),
 };

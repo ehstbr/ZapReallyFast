@@ -2,13 +2,13 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use zapfast::{app, backend, paths, settings, single_instance};
+use zapreallyfast::{app, backend, paths, settings, single_instance};
 
 use clap::Parser;
 
 /// A fast, native WhatsApp client.
 #[derive(Debug, Parser)]
-#[command(name = "zapfast", version, about)]
+#[command(name = "zapreallyfast", version, about)]
 struct Cli {
     #[command(subcommand)]
     command: Option<Control>,
@@ -16,7 +16,7 @@ struct Cli {
     #[arg(short, long)]
     verbose: bool,
     /// Start in the tray without opening a window, when the tray is available
-    /// and ZapFast keeps running in the background. For login autostart.
+    /// and ZapReallyFast keeps running in the background. For login autostart.
     #[arg(long)]
     start_hidden: bool,
 
@@ -41,9 +41,9 @@ struct Cli {
     demo_tour_events: Option<std::path::PathBuf>,
 
     /// Which tour to play: `launch` (41 seconds), `whats-new` (what 0.16
-    /// added, 86 seconds), `calls` (39 seconds; `ZAPFAST_DEMO_CALL_FEEDS`
+    /// added, 86 seconds), `calls` (39 seconds; `ZAPREALLYFAST_DEMO_CALL_FEEDS`
     /// puts video clips in its call tiles) or `whats-new-21` (what 0.21
-    /// added, 49 seconds). `ZAPFAST_DEMO_FONT=inter` draws any tour in the
+    /// added, 49 seconds). `ZAPREALLYFAST_DEMO_FONT=inter` draws any tour in the
     /// bundled Inter.
     #[cfg(feature = "demo")]
     #[arg(
@@ -51,7 +51,7 @@ struct Cli {
         requires = "demo_tour",
         value_name = "NAME",
         default_value = "launch",
-        value_parser = clap::builder::PossibleValuesParser::new(zapfast::demo::tour::Script::NAMES),
+        value_parser = clap::builder::PossibleValuesParser::new(zapreallyfast::demo::tour::Script::NAMES),
     )]
     demo_tour_script: String,
 
@@ -76,7 +76,7 @@ struct Cli {
     #[arg(long, requires = "demo")]
     demo_macos: bool,
 
-    /// Draw ZapFast's own title bar and window buttons, as Settings >
+    /// Draw ZapReallyFast's own title bar and window buttons, as Settings >
     /// Appearance > Custom title bar does, on Windows and Linux (demo only).
     #[cfg(feature = "demo")]
     #[arg(long, conflicts_with = "demo_macos")]
@@ -116,9 +116,9 @@ struct Cli {
 
 #[derive(Debug, clap::Subcommand)]
 enum Control {
-    /// Reload palettes in an already-running ZapFast without showing its window.
+    /// Reload palettes in an already-running ZapReallyFast without showing its window.
     ReloadThemes,
-    /// Quit an already-running ZapFast, which closing its window leaves in the tray.
+    /// Quit an already-running ZapReallyFast, which closing its window leaves in the tray.
     Quit,
 }
 
@@ -141,20 +141,20 @@ fn control(command: &Control, sent: single_instance::Sent) -> (i32, Option<Strin
         (_, Sent::Taken) | (Control::Quit, Sent::NotRunning) => (0, None),
         (Control::ReloadThemes, Sent::NotRunning) => (
             1,
-            Some("ZapFast is not running, so there are no themes to reload.".to_owned()),
+            Some("ZapReallyFast is not running, so there are no themes to reload.".to_owned()),
         ),
         (Control::ReloadThemes, Sent::Older) => (
             1,
-            Some("The running ZapFast is too old to reload themes from the command line.".to_owned()),
+            Some("The running ZapReallyFast is too old to reload themes from the command line.".to_owned()),
         ),
         (Control::Quit, Sent::Older) => (
             1,
             Some(
-                "The running ZapFast is too old to quit from the command line; use Quit in its tray menu."
+                "The running ZapReallyFast is too old to quit from the command line; use Quit in its tray menu."
                     .to_owned(),
             ),
         ),
-        (_, Sent::Failed(error)) => (1, Some(format!("Could not reach the running ZapFast: {error}"))),
+        (_, Sent::Failed(error)) => (1, Some(format!("Could not reach the running ZapReallyFast: {error}"))),
     }
 }
 
@@ -170,12 +170,12 @@ fn control(command: &Control, sent: single_instance::Sent) -> (i32, Option<Strin
 /// hiding real clipboard failures (`arboard=error`) or any other warning.
 fn default_log_filter(verbose: bool) -> &'static str {
     if verbose {
-        "info,zapfast=debug,whatsapp_rust=debug,wacore=debug"
+        "info,zapreallyfast=debug,whatsapp_rust=debug,wacore=debug"
     } else {
         // env_logger treats '/' as a message-regex separator, so it cannot
         // select the literal target Client/AppState here. Enable Client INFO;
         // the protocol redactor reduces every such line to a fixed category.
-        "warn,zapfast=info,fastframe_fonts=info,Client=info,arboard=error"
+        "warn,zapreallyfast=info,fastframe_fonts=info,Client=info,arboard=error"
     }
 }
 
@@ -202,8 +202,8 @@ fn main() -> eframe::Result<()> {
 
 fn run() -> eframe::Result<()> {
     // Only update-enabled builds may dispatch the updater helper.
-    let launch = if zapfast::updates::ENABLED {
-        fastframe_update::intercept(&zapfast::updates::CONFIG)
+    let launch = if zapreallyfast::updates::ENABLED {
+        fastframe_update::intercept(&zapreallyfast::updates::CONFIG)
     } else {
         fastframe_update::Launch {
             arguments: std::env::args_os().collect(),
@@ -215,7 +215,7 @@ fn run() -> eframe::Result<()> {
     let cli = Cli::parse_from(&launch.arguments);
     let discovered = paths::AppDirs::discover();
     // A control command only talks to the running copy: whatever the answer,
-    // it never starts ZapFast and never stops a process itself.
+    // it never starts ZapReallyFast and never stops a process itself.
     if let Some(command) = &cli.command {
         let (code, message) = control(
             command,
@@ -232,18 +232,18 @@ fn run() -> eframe::Result<()> {
     // A number, a `wa.me` link, or the `whatsapp://` URI the desktop entry
     // passes. Read before the single-instance guard, because it changes the
     // verb: a running copy is asked to open the chat instead of to show.
-    let target = cli.target.as_deref().and_then(zapfast::target::parse);
+    let target = cli.target.as_deref().and_then(zapreallyfast::target::parse);
     // A group invite link names a group, not a number: it opens the invite
     // dialog instead of a chat.
     let invite = cli
         .target
         .as_deref()
-        .and_then(zapfast::safety::group_invite_code);
+        .and_then(zapreallyfast::safety::group_invite_code);
     if let Some(argument) = cli.target.as_deref()
         && target.is_none()
         && invite.is_none()
     {
-        eprintln!("ZapFast cannot read a phone number or group invite link from {argument}");
+        eprintln!("ZapReallyFast cannot read a phone number or group invite link from {argument}");
         std::process::exit(2);
     }
     let waker = backend::Waker::default();
@@ -267,12 +267,12 @@ fn run() -> eframe::Result<()> {
             single_instance::Outcome::Surfaced
                 if cli.start_hidden && target.is_none() && invite.is_none() =>
             {
-                eprintln!("ZapFast is already running");
+                eprintln!("ZapReallyFast is already running");
                 return Ok(());
             }
             single_instance::Outcome::Surfaced => {
                 eprintln!(
-                    "ZapFast or FastsApp is already running; asked it to {}",
+                    "ZapReallyFast is already running; asked it to {}",
                     if target.is_some() {
                         "open the chat"
                     } else if invite.is_some() {
@@ -285,23 +285,23 @@ fn run() -> eframe::Result<()> {
             }
             single_instance::Outcome::Outdated => {
                 eprintln!(
-                    "ZapFast is already running, but that copy is too old to open the link; \
+                    "ZapReallyFast is already running, but that copy is too old to open the link; \
                      asked it to show its window instead. Quit it and try again to open the link."
                 );
                 return Ok(());
             }
             single_instance::Outcome::Unanswered => {
-                eprintln!("ZapFast is already running but did not answer");
+                eprintln!("ZapReallyFast is already running but did not answer");
                 return Ok(());
             }
         }
     };
     let default_filter = default_log_filter(cli.verbose);
-    // A demo must not create empty ZapFast directories that would prevent a
+    // A demo must not create empty ZapReallyFast directories that would prevent a
     // later real launch from adopting the existing FastsApp session.
     let demo_root = demo.then(|| {
         std::env::temp_dir().join(format!(
-            "zapfast-demo-{}-{}",
+            "zapreallyfast-demo-{}-{}",
             std::process::id(),
             jiff::Timestamp::now().as_millisecond(),
         ))
@@ -312,15 +312,11 @@ fn run() -> eframe::Result<()> {
     };
     // A demo's folders are throwaway; remove them when the run returns.
     let _demo_root = demo_root.map(RemoveOnDrop);
-    if !demo {
-        dirs.adopt_previous_names()
-            .map_err(|error| eframe::Error::AppCreation(error.into()))?;
-    }
     // Do not open logs, settings, or either database unless their parent
     // directories have been created and secured successfully.
     dirs.ensure()
         .map_err(|error| eframe::Error::AppCreation(error.into()))?;
-    let logging = fastframe_log::Logging::new("zapfast", env!("CARGO_PKG_VERSION"))
+    let logging = fastframe_log::Logging::new("zapreallyfast", env!("CARGO_PKG_VERSION"))
         .filter(default_filter)
         .panic_log(dirs.panic_log())
         .redact(redact_protocol);
@@ -340,14 +336,14 @@ fn run() -> eframe::Result<()> {
         log::error!("could not move the linked account into its folder: {error}");
         return Err(eframe::Error::AppCreation(error.into()));
     }
-    // The name and icon volume mixers show for every sound ZapFast plays or records; set before
+    // The name and icon volume mixers show for every sound ZapReallyFast plays or records; set before
     // anything opens or lists a device.
     let _ = fastframe_audio::set_app_info(fastframe_audio::AppInfo {
         name: "ZapReallyFast".into(),
-        icon: Some("zapfast".into()),
+        icon: Some("zapreallyfast".into()),
     });
     let settings = settings::Settings::load(&dirs.settings_file());
-    zapfast::util::prepare_phone_formats();
+    zapreallyfast::util::prepare_phone_formats();
     // The drawn title bar (Windows and Linux): GNOME's button layout and
     // icons, read once, and the choice every window is made with.
     fastframe_titlebar::init();
@@ -378,35 +374,34 @@ fn run() -> eframe::Result<()> {
         app.toast_error(error);
     }
     if let Some(guard) = &instance {
-        if let Some(error) = guard.legacy_unavailable() {
-            log::info!("not answering launches from 0.15 and earlier: {error}");
-        }
         app.set_remote_control(guard);
     }
     // The first launch owns the slot, so no verb reached a running copy and
     // the chat is opened here. The app drains its queue after the frame.
     if let Some(request) = &target {
-        app.actions.push(zapfast::model::Action::StartChat {
+        app.actions.push(zapreallyfast::model::Action::StartChat {
             name: request.display_name(),
             id: request.chat.clone(),
             dismiss_dialog: true,
         });
         if let Some(text) = &request.text {
-            app.actions.push(zapfast::model::Action::PrefillComposer {
-                chat: request.chat.clone(),
-                text: text.clone(),
-            });
+            app.actions
+                .push(zapreallyfast::model::Action::PrefillComposer {
+                    chat: request.chat.clone(),
+                    text: text.clone(),
+                });
         }
     }
     if let Some(code) = &invite {
-        app.actions.push(zapfast::model::Action::OpenUrl(format!(
-            "https://chat.whatsapp.com/{code}"
-        )));
+        app.actions
+            .push(zapreallyfast::model::Action::OpenUrl(format!(
+                "https://chat.whatsapp.com/{code}"
+            )));
     }
     #[cfg(feature = "demo")]
     if demo {
-        zapfast::demo::populate(&mut app);
-        zapfast::demo::apply_flags(&mut app, cli.demo_page.as_deref());
+        zapreallyfast::demo::populate(&mut app);
+        zapreallyfast::demo::apply_flags(&mut app, cli.demo_page.as_deref());
         if cli.demo_tour {
             tour_script(&cli.demo_tour_script).prepare(&mut app);
         }
@@ -452,12 +447,12 @@ fn run() -> eframe::Result<()> {
             // Decided as each window is made: it cannot become transparent
             // later.
             let transparent = lease.peek(|app: &app::App| {
-                zapfast::backdrop::transparent_window(
+                zapreallyfast::backdrop::transparent_window(
                     app.palette.vibrant(),
                     app.palette.window.a() < 255,
                 )
             });
-            zapfast::backdrop::set_window_transparent(transparent);
+            zapreallyfast::backdrop::set_window_transparent(transparent);
             let geometry = if demo_persistence.is_some() {
                 fastframe_shell::window::Geometry::default()
             } else {
@@ -467,13 +462,13 @@ fn run() -> eframe::Result<()> {
             let shot = shot.clone();
             #[cfg(feature = "demo")]
             let tour = cli.demo_tour.then(|| {
-                zapfast::demo::tour::Tour::scripted(
+                zapreallyfast::demo::tour::Tour::scripted(
                     tour_script(&cli.demo_tour_script),
                     cli.demo_tour_delay.map(std::time::Duration::from_millis),
                     cli.demo_tour_events.clone(),
                     cli.demo_tour_frames
                         .clone()
-                        .map(|dir| zapfast::demo::tour::Capture {
+                        .map(|dir| zapreallyfast::demo::tour::Capture {
                             dir,
                             fps: cli.demo_fps.unwrap_or(30),
                         }),
@@ -486,7 +481,7 @@ fn run() -> eframe::Result<()> {
             let activation = lease.peek(app::App::take_window_activation);
             #[cfg(target_os = "linux")]
             if let Some(token) = activation {
-                zapfast::notify::hand_to_next_window(token);
+                zapreallyfast::notify::hand_to_next_window(token);
             }
             #[cfg(not(target_os = "linux"))]
             drop(activation);
@@ -505,12 +500,12 @@ fn run() -> eframe::Result<()> {
                     // Registered here rather than in `attach`, which headless
                     // tests call too: they must never start a browser.
                     #[cfg(all(unix, not(target_os = "macos")))]
-                    let links = zapfast::opener::Links::default();
+                    let links = zapreallyfast::opener::Links::default();
                     #[cfg(all(unix, not(target_os = "macos")))]
                     cc.egui_ctx.add_plugin(links.plugin());
                     #[cfg(feature = "demo")]
                     if cli.demo_macos {
-                        zapfast::theme::preview_macos(&cc.egui_ctx);
+                        zapreallyfast::theme::preview_macos(&cc.egui_ctx);
                     }
                     Ok(Box::new(Shell {
                         app,
@@ -549,19 +544,19 @@ fn is_graphics_failure(error: &eframe::Error) -> bool {
     )
 }
 
-/// The text of the dialog shown when ZapFast cannot start, kept apart from
+/// The text of the dialog shown when ZapReallyFast cannot start, kept apart from
 /// the dialog so it is tested on every platform.
 #[cfg(any(windows, test))]
 fn startup_failure_text(graphics: bool, details: &str, log: &std::path::Path) -> String {
     let summary = if graphics {
-        "ZapFast could not start because the graphics driver does not offer \
-         OpenGL 2.1 or newer, which ZapFast needs to draw its window.\n\n\
+        "ZapReallyFast could not start because the graphics driver does not offer \
+         OpenGL 2.1 or newer, which ZapReallyFast needs to draw its window.\n\n\
          Install the current driver from the maker of the graphics chip \
          (Intel, AMD or NVIDIA). The Microsoft Basic Display Adapter, some \
          virtual machines and some remote desktop sessions offer no usable \
          OpenGL."
     } else {
-        "ZapFast could not start."
+        "ZapReallyFast could not start."
     };
     format!(
         "{summary}\n\nDetails: {details}\n\nThe log may say more: {}",
@@ -584,7 +579,7 @@ fn startup_failure_dialog(error: &eframe::Error) {
         &paths::AppDirs::discover().log_file(),
     );
     let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
-    let (text, caption) = (wide(&text), wide("ZapFast"));
+    let (text, caption) = (wide(&text), wide("ZapReallyFast"));
     // SAFETY: both strings are NUL-terminated and outlive the call.
     unsafe {
         MessageBoxW(
@@ -602,7 +597,7 @@ fn redact_protocol(
     record: &log::Record<'_>,
     message: &str,
 ) -> Option<std::borrow::Cow<'static, str>> {
-    use zapfast::diagnostics::{is_protocol_target, protocol_summary};
+    use zapreallyfast::diagnostics::{is_protocol_target, protocol_summary};
     (is_protocol_target(record.target())
         || is_protocol_target(record.module_path().unwrap_or_default()))
     .then(|| protocol_summary(message))
@@ -628,8 +623,8 @@ fn demo_size_arg() -> Option<[f32; 2]> {
 
 /// The tour `--demo-tour-script` names; clap has already checked the name.
 #[cfg(feature = "demo")]
-fn tour_script(name: &str) -> zapfast::demo::tour::Script {
-    zapfast::demo::tour::Script::from_name(name).unwrap_or_default()
+fn tour_script(name: &str) -> zapreallyfast::demo::tour::Script {
+    zapreallyfast::demo::tour::Script::from_name(name).unwrap_or_default()
 }
 
 fn native_options(
@@ -640,11 +635,15 @@ fn native_options(
     let default_size = demo_size_arg().unwrap_or([1180.0, 780.0]);
     let demo = demo_persistence.is_some();
     let viewport = egui::ViewportBuilder::default()
-        .with_title(if demo { "ZapReallyFast Demo" } else { "ZapReallyFast" })
-        .with_app_id(if demo {
-            "zapfast-demo".to_owned()
+        .with_title(if demo {
+            "ZapReallyFast Demo"
         } else {
-            fastframe_desktop::desktop_entry("zapfast")
+            "ZapReallyFast"
+        })
+        .with_app_id(if demo {
+            "zapreallyfast-demo".to_owned()
+        } else {
+            fastframe_desktop::desktop_entry("zapreallyfast")
         });
     // The remembered size and position, from the settings, over the default
     // size. Demo runs keep their fixed screenshot size.
@@ -667,7 +666,7 @@ fn native_options(
         .with_transparent(transparent)
         .with_titlebar_shown(false)
         .with_title_shown(false)
-        // Windows and Linux: no frame when ZapFast draws its own title bar.
+        // Windows and Linux: no frame when ZapReallyFast draws its own title bar.
         // Fixed for the window's life; a new choice replaces the window.
         .with_decorations(!fastframe_titlebar::enabled());
     eframe::NativeOptions {
@@ -689,7 +688,7 @@ struct Shell {
     window_recovery_checked: bool,
     /// Opens this window's links with an activation token.
     #[cfg(all(unix, not(target_os = "macos")))]
-    links: zapfast::opener::Links,
+    links: zapreallyfast::opener::Links,
     /// Logs an update that froze the window for a moment.
     stalls: fastframe_shell::StallWatch,
     /// Whether this window was made transparent, for the Messages theme.
@@ -698,11 +697,11 @@ struct Shell {
     app: fastframe_shell::Held<app::App>,
     /// This window's unread overlay on its taskbar button.
     #[cfg(target_os = "windows")]
-    taskbar: zapfast::notify::Taskbar,
+    taskbar: zapreallyfast::notify::Taskbar,
     #[cfg(feature = "demo")]
     shot: Option<Shot>,
     #[cfg(feature = "demo")]
-    tour: Option<zapfast::demo::tour::Tour>,
+    tour: Option<zapreallyfast::demo::tour::Tour>,
     #[cfg(feature = "demo")]
     hover: Option<egui::Pos2>,
     #[cfg(feature = "demo")]
@@ -760,10 +759,10 @@ impl eframe::App for Shell {
     /// What shows where the interface paints nothing: the window colour, or
     /// nothing while the window has a material, so it shows.
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        if zapfast::backdrop::active() {
+        if zapreallyfast::backdrop::active() {
             [0.0; 4]
         } else {
-            zapfast::backdrop::clear_color(self.app.palette.window).to_normalized_gamma_f32()
+            zapreallyfast::backdrop::clear_color(self.app.palette.window).to_normalized_gamma_f32()
         }
     }
 
@@ -826,7 +825,7 @@ impl Shell {
             && let Some(at) = self.taskbar.show(
                 window,
                 count,
-                &zapfast::notify::badge_description(count, app.locale),
+                &zapreallyfast::notify::badge_description(count, app.locale),
             )
         {
             ctx.request_repaint_after(at.saturating_duration_since(std::time::Instant::now()));
@@ -834,15 +833,18 @@ impl Shell {
         // The chat header is 60 points and zooms; the linking screen keeps
         // AppKit's own 28-point strip.
         // Over the rail alone the lights have a 32-point strip of their own.
-        let title_bar = if zapfast::ui::macos_title_strip(app, ctx) {
-            zapfast::ui::title_strip_height(ctx)
+        let title_bar = if zapreallyfast::ui::macos_title_strip(app, ctx) {
+            zapreallyfast::ui::title_strip_height(ctx)
         } else if app.is_linked() && !app.app_lock.is_locked() {
-            zapfast::ui::appkit_bar_height(zapfast::theme::TOP_BAR_HEIGHT, ctx.zoom_factor())
+            zapreallyfast::ui::appkit_bar_height(
+                zapreallyfast::theme::TOP_BAR_HEIGHT,
+                ctx.zoom_factor(),
+            )
         } else {
             28.0 / ctx.zoom_factor()
         };
         fastframe_titlebar::align_traffic_lights(frame, ctx, title_bar);
-        zapfast::backdrop::apply(frame, &app.palette, self.transparent);
+        zapreallyfast::backdrop::apply(frame, &app.palette, self.transparent);
         #[cfg(feature = "demo")]
         {
             // Keep requesting the configured screenshot size until it is applied.
@@ -862,7 +864,7 @@ impl Shell {
         let app = &mut *self.app;
         #[cfg(feature = "demo")]
         if std::mem::take(&mut self.open_phone_menu) {
-            egui::Popup::open_id(ui.ctx(), zapfast::demo::phone_menu_popup_id());
+            egui::Popup::open_id(ui.ctx(), zapreallyfast::demo::phone_menu_popup_id());
         }
         app.frame_ui(ui);
         #[cfg(target_os = "macos")]
@@ -892,7 +894,7 @@ impl Shell {
             Some(tour) => tour.observe(app, ui.ctx()),
             // A demo without a tour still answers the interface's commands
             // itself, since there is no backend to answer them.
-            None => zapfast::demo::tour::respond(app),
+            None => zapreallyfast::demo::tour::respond(app),
         }
     }
 }
@@ -908,7 +910,7 @@ fn app_icon() -> egui::IconData {
     {
         const SIZE: usize = 128;
         egui::IconData {
-            rgba: zapfast::util::app_icon_rgba(SIZE),
+            rgba: zapreallyfast::util::app_icon_rgba(SIZE),
             width: SIZE as u32,
             height: SIZE as u32,
         }
@@ -928,8 +930,8 @@ mod target_cli_tests {
             "https://wa.me/20123456789",
             "+20123456789",
         ] {
-            let cli = Cli::try_parse_from(["zapfast", argument]).unwrap();
-            let request = zapfast::target::parse(cli.target.as_deref().unwrap()).unwrap();
+            let cli = Cli::try_parse_from(["zapreallyfast", argument]).unwrap();
+            let request = zapreallyfast::target::parse(cli.target.as_deref().unwrap()).unwrap();
             assert_eq!(request.chat, "20123456789@s.whatsapp.net", "{argument}");
             assert_eq!(request.text, None, "{argument}");
         }
@@ -943,11 +945,11 @@ mod target_cli_tests {
             "whatsapp://chat/?code=KqTP1zA4tFJLolS2usUzpA",
             "whatsapp://chat?code=KqTP1zA4tFJLolS2usUzpA",
         ] {
-            let cli = Cli::try_parse_from(["zapfast", argument]).unwrap();
+            let cli = Cli::try_parse_from(["zapreallyfast", argument]).unwrap();
             assert_eq!(
                 cli.target
                     .as_deref()
-                    .and_then(zapfast::safety::group_invite_code),
+                    .and_then(zapreallyfast::safety::group_invite_code),
                 Some("KqTP1zA4tFJLolS2usUzpA".into()),
                 "{argument}"
             );
@@ -959,17 +961,17 @@ mod target_cli_tests {
     #[test]
     fn a_target_argument_carries_its_template() {
         let cli = Cli::try_parse_from([
-            "zapfast",
+            "zapreallyfast",
             "whatsapp://send?phone=20123456789&text=Hi%20there",
         ])
         .unwrap();
-        let request = zapfast::target::parse(cli.target.as_deref().unwrap()).unwrap();
+        let request = zapreallyfast::target::parse(cli.target.as_deref().unwrap()).unwrap();
         assert_eq!(request.text.as_deref(), Some("Hi there"));
         // What the second launch sends is what the running copy reads back.
         let verb = request.verb();
         assert!(verb.starts_with("open 20123456789@s.whatsapp.net\t"));
         assert_eq!(
-            zapfast::target::Request::from_verb(verb.strip_prefix("open ").unwrap()),
+            zapreallyfast::target::Request::from_verb(verb.strip_prefix("open ").unwrap()),
             Some(request)
         );
     }
@@ -980,13 +982,13 @@ mod target_cli_tests {
     #[test]
     fn the_subcommand_and_the_target_stay_apart() {
         assert!(matches!(
-            Cli::try_parse_from(["zapfast", "reload-themes"])
+            Cli::try_parse_from(["zapreallyfast", "reload-themes"])
                 .unwrap()
                 .command,
             Some(Control::ReloadThemes)
         ));
-        assert!(Cli::try_parse_from(["zapfast", "reload-themes", "20123456789"]).is_err());
-        let cli = Cli::try_parse_from(["zapfast", "wa.me/20123456789"]).unwrap();
+        assert!(Cli::try_parse_from(["zapreallyfast", "reload-themes", "20123456789"]).is_err());
+        let cli = Cli::try_parse_from(["zapreallyfast", "wa.me/20123456789"]).unwrap();
         assert!(cli.command.is_none());
         assert_eq!(cli.target.as_deref(), Some("wa.me/20123456789"));
     }
@@ -994,11 +996,11 @@ mod target_cli_tests {
     /// `quit` is the subcommand, not a chat to open, and takes no chat.
     #[test]
     fn quit_is_a_subcommand() {
-        let cli = Cli::try_parse_from(["zapfast", "quit"]).unwrap();
+        let cli = Cli::try_parse_from(["zapreallyfast", "quit"]).unwrap();
         assert!(matches!(cli.command, Some(Control::Quit)));
         assert!(cli.target.is_none());
         assert_eq!(Control::Quit.verb(), "quit");
-        assert!(Cli::try_parse_from(["zapfast", "quit", "20123456789"]).is_err());
+        assert!(Cli::try_parse_from(["zapreallyfast", "quit", "20123456789"]).is_err());
     }
 
     /// Quitting succeeds when the running copy takes it and, quietly, when
@@ -1021,9 +1023,9 @@ mod target_cli_tests {
     /// A launch with nothing to open still works: the target is optional.
     #[test]
     fn a_launch_without_a_target_still_parses() {
-        let cli = Cli::try_parse_from(["zapfast"]).unwrap();
+        let cli = Cli::try_parse_from(["zapreallyfast"]).unwrap();
         assert!(cli.target.is_none());
-        let cli = Cli::try_parse_from(["zapfast", "--start-hidden"]).unwrap();
+        let cli = Cli::try_parse_from(["zapreallyfast", "--start-hidden"]).unwrap();
         assert!(cli.start_hidden);
         assert!(cli.target.is_none());
     }
@@ -1055,25 +1057,28 @@ mod tests {
 
     #[test]
     fn tour_cli_accepts_manual_and_delayed_starts() {
-        let cli = Cli::try_parse_from(["zapfast", "--demo-tour"]).unwrap();
+        let cli = Cli::try_parse_from(["zapreallyfast", "--demo-tour"]).unwrap();
         assert!(cli.demo_tour);
         assert!(cli.demo_tour_delay.is_none());
         let cli =
-            Cli::try_parse_from(["zapfast", "--demo-tour", "--demo-tour-delay", "5000"]).unwrap();
+            Cli::try_parse_from(["zapreallyfast", "--demo-tour", "--demo-tour-delay", "5000"])
+                .unwrap();
         assert_eq!(cli.demo_tour_delay, Some(5000));
-        assert!(Cli::try_parse_from(["zapfast", "--demo-tour-delay", "5000"]).is_err());
-        assert!(Cli::try_parse_from(["zapfast", "--demo-tour", "--demo-page", "login",]).is_err());
+        assert!(Cli::try_parse_from(["zapreallyfast", "--demo-tour-delay", "5000"]).is_err());
+        assert!(
+            Cli::try_parse_from(["zapreallyfast", "--demo-tour", "--demo-page", "login",]).is_err()
+        );
     }
 
     #[test]
     fn tour_cli_picks_a_script_and_a_frame_capture() {
-        let cli = Cli::try_parse_from(["zapfast", "--demo-tour"]).unwrap();
+        let cli = Cli::try_parse_from(["zapreallyfast", "--demo-tour"]).unwrap();
         assert_eq!(
             tour_script(&cli.demo_tour_script),
-            zapfast::demo::tour::Script::Launch
+            zapreallyfast::demo::tour::Script::Launch
         );
         let cli = Cli::try_parse_from([
-            "zapfast",
+            "zapreallyfast",
             "--demo-tour",
             "--demo-tour-script",
             "whats-new",
@@ -1085,7 +1090,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             tour_script(&cli.demo_tour_script),
-            zapfast::demo::tour::Script::WhatsNew
+            zapreallyfast::demo::tour::Script::WhatsNew
         );
         assert_eq!(
             cli.demo_tour_frames.as_deref(),
@@ -1093,13 +1098,19 @@ mod tests {
         );
         assert_eq!(cli.demo_fps, Some(60));
         assert!(
-            Cli::try_parse_from(["zapfast", "--demo-tour", "--demo-tour-script", "other"]).is_err()
+            Cli::try_parse_from([
+                "zapreallyfast",
+                "--demo-tour",
+                "--demo-tour-script",
+                "other"
+            ])
+            .is_err()
         );
-        assert!(Cli::try_parse_from(["zapfast", "--demo-tour-script", "whats-new"]).is_err());
-        assert!(Cli::try_parse_from(["zapfast", "--demo-tour", "--demo-fps", "30"]).is_err());
+        assert!(Cli::try_parse_from(["zapreallyfast", "--demo-tour-script", "whats-new"]).is_err());
+        assert!(Cli::try_parse_from(["zapreallyfast", "--demo-tour", "--demo-fps", "30"]).is_err());
         assert!(
             Cli::try_parse_from([
-                "zapfast",
+                "zapreallyfast",
                 "--demo-tour",
                 "--demo-tour-frames",
                 "frames",
@@ -1117,7 +1128,7 @@ mod startup_failure_tests {
 
     #[test]
     fn a_graphics_failure_names_the_driver_requirement_and_the_details() {
-        let log = std::path::Path::new("C:/zapfast/zapfast.log");
+        let log = std::path::Path::new("C:/zapreallyfast/zapreallyfast.log");
         let text = startup_failure_text(
             true,
             "glutin error: extension to create ES context with wgl is not present",
@@ -1134,9 +1145,9 @@ mod startup_failure_tests {
         let text = startup_failure_text(
             false,
             "The directory is not writable",
-            std::path::Path::new("zapfast.log"),
+            std::path::Path::new("zapreallyfast.log"),
         );
-        assert!(text.starts_with("ZapFast could not start."));
+        assert!(text.starts_with("ZapReallyFast could not start."));
         assert!(!text.contains("OpenGL"));
         assert!(text.contains("The directory is not writable"));
     }
@@ -1176,7 +1187,7 @@ mod log_filter_tests {
         assert!(matches(
             filter,
             log::Level::Warn,
-            "zapfast::backend::worker"
+            "zapreallyfast::backend::worker"
         ));
     }
 

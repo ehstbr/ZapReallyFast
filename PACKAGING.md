@@ -11,9 +11,9 @@ run these commands from the repository root:
 cargo build --locked --release
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
 build_version="$version+zapreallyfast.$(git rev-parse --short=12 HEAD)"
-bash packaging/unified-preview/build-deb.sh target/release/zapfast "$build_version" dist
+bash packaging/unified-preview/build-deb.sh target/release/zapreallyfast "$build_version" dist
 ```
 
-The `zapreallyfast` package replaces the old `zapfast` package. It retains the
-`zapfast` command and existing user data paths for compatible upgrades.
+The package installs the `zapreallyfast` executable and keeps user data separate
+from ZapFast.
 The upstream updater is disabled.

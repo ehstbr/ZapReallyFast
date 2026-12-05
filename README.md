@@ -17,7 +17,7 @@ sha256sum -c SHA256SUMS
 sudo apt install ./zapreallyfast_*_amd64.deb
 ```
 
-O pacote substitui a instalação anterior do `zapfast` e usa os mesmos caminhos de dados para aproveitar as contas e configurações já salvas. O comando no terminal continua sendo `zapfast`. Feche a versão antiga antes de instalar.
+O comando no terminal é `zapreallyfast`. O ZapReallyFast pode ser instalado junto com o ZapFast. Cada aplicativo guarda suas próprias contas, configurações e histórico. Vincule suas contas na primeira abertura do ZapReallyFast.
 
 Para vincular uma conta nova, abra o ZapReallyFast e escaneie o QR Code pelo WhatsApp no celular em **Aparelhos conectados → Conectar um aparelho**.
 

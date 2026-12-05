@@ -18,7 +18,7 @@ protocol. These notes are for coding agents and new contributors.
   messages for another program, nor scheduled, bulk or automatic replies.
   WhatsApp's terms forbid automated use, and it bans accounts for it, so such
   a feature would put every user's account at risk. Opening a chat from a
-  link or `zapfast <number>`, which only shows the chat to the person, is
+  link or `zapreallyfast <number>`, which only shows the chat to the person, is
   not automation.
 - Do not copy dependency source into this repository. For a dependency fix,
   use a fork under `github.com/crmne/` pinned to a commit and contribute the
@@ -360,7 +360,7 @@ protocol. These notes are for coding agents and new contributors.
   palettes off the UI thread, and the app caches the last usable choice in
   settings, with the palettes shared with Spotifast embedded as defaults. On Linux filesystem notifications reload the catalog and the active
   Omarchy palette without a repaint timer; following Omarchy does not require
-  packaged assets. Changing `contrib/omarchy/zapfast.json.tpl` means saving the
+  packaged assets. Changing `contrib/omarchy/zapreallyfast.json.tpl` means saving the
   old text in `contrib/omarchy/previous/` and listing it in
   `omarchy_previous_templates`, so untouched installed copies are upgraded. Native packages ship optional hooks and templates, preserving
   existing per-user files. `reload-themes` uses the single-instance channel

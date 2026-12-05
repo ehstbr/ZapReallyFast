@@ -489,7 +489,7 @@ pub fn lines(
 }
 
 /// The bundle identifier packaging/macos gives the app.
-const MACOS_BUNDLE_ID: &str = "me.paolino.fastsapp";
+const MACOS_BUNDLE_ID: &str = "io.github.ehstbr.ZapReallyFast";
 
 /// The identity notifications are sent under. macOS refuses a client whose
 /// identity is not the running bundle's before it asks for permission, so a
@@ -497,11 +497,7 @@ const MACOS_BUNDLE_ID: &str = "me.paolino.fastsapp";
 /// and no Dock badge. Elsewhere it is the app id the desktop entry and the
 /// Windows shortcuts use.
 fn notification_app_id() -> &'static str {
-    if cfg!(target_os = "macos") {
-        MACOS_BUNDLE_ID
-    } else {
-        "me.paolino.zapfast"
-    }
+    "io.github.ehstbr.ZapReallyFast"
 }
 
 /// Fastframe owns the platform adapters and one bounded native worker. This
@@ -527,8 +523,8 @@ fn deliver(
     let client = match CLIENT.get_or_init(|| {
         Client::new(
             App::new(notification_app_id(), "ZapReallyFast")
-                .desktop_entry("zapfast")
-                .icon("zapfast")
+                .desktop_entry("zapreallyfast")
+                .icon("zapreallyfast")
                 // ZapFast's green, the theme's accent, behind the logo on
                 // Windows toasts, so Windows 11's dark theme leaves it as drawn.
                 .logo(

@@ -3,16 +3,16 @@ Type=Application
 Name=ZapReallyFast
 GenericName=WhatsApp Client
 Comment=A native WhatsApp client
-Exec=zapfast %U
-Icon=zapfast
+Exec=zapreallyfast %U
+Icon=zapreallyfast
 Terminal=false
 Categories=Network;InstantMessaging;Chat;
 Keywords=whatsapp;chat;messaging;
-StartupWMClass=zapfast
+StartupWMClass=zapreallyfast
 MimeType=x-scheme-handler/whatsapp;x-scheme-handler/wa;
 SingleMainWindow=true
 Actions=quit;
 
 [Desktop Action quit]
 Name=Quit ZapReallyFast
-Exec=zapfast quit
+Exec=zapreallyfast quit
