@@ -27,7 +27,7 @@ every configured input and recipe asset under `dist/`, then run
 `dist/packages/1.2.3`; use `--output` for a fresh destination when rebuilding.
 
 The fork provides separate manual GitHub Actions builds for
-[Linux Debian amd64](.github/workflows/unified-preview.yml),
+[Linux Debian amd64](.github/workflows/build-linux.yml),
 [Windows x64 MSI](.github/workflows/build-windows.yml), and
 [universal macOS DMG](.github/workflows/build-macos.yml).
 Each build uploads its own artifact. Each includes SHA-256 checksums and the
