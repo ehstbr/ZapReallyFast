@@ -1,0 +1,55 @@
+name: Build macOS DMG
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-macos-universal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos-universal:
+    runs-on: macos-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+      - name: Build and verify the macOS preview DMG
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fx 'pub const ENABLED: bool = false;' src/updates.rs
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --locked --release --target aarch64-apple-darwin
+          cargo build --locked --release --target x86_64-apple-darwin
+
+          mkdir -p dist
+          payload=$(mktemp -d)
+          trap 'rm -rf "$payload"' EXIT
+          lipo -create target/aarch64-apple-darwin/release/zapfast \
+            target/x86_64-apple-darwin/release/zapfast -output "$payload/zapfast"
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          app="$payload/input/ZapFast.app"
+          bash packaging/macos/bundle.sh "$payload/zapfast" "$app" "$version"
+          lipo "$app/Contents/MacOS/zapfast" -verify_arch x86_64 arm64
+          codesign --verify --strict --deep "$app"
+          cp README.md LICENSE THIRD-PARTY-NOTICES.md "$payload/input/"
+          dmg="zapfast-$version-macos-universal-preview.dmg"
+          ruby packaging/macos/dmg.rb "$payload/input" "$dmg"
+          mv "$dmg" dist/
+          printf '%s\n' "$GITHUB_SHA" > dist/SOURCE_COMMIT
+          (cd dist && shasum -a 256 "$dmg" > SHA256SUMS)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zapfast-macos-universal-${{ github.sha }}
+          path: |
+            dist/*.dmg
+            dist/SHA256SUMS
+            dist/SOURCE_COMMIT
+          if-no-files-found: error
+          retention-days: 14
