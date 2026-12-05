@@ -5236,6 +5236,8 @@ impl App {
                     self.toast("Back online");
                 }
                 if live {
+                    self.adding_account = false;
+                    self.account_before_adding = None;
                     self.announced_offline = false;
                     self.announced_connecting = false;
                     self.dialog = match self.dialog.take() {
@@ -15633,6 +15635,58 @@ mod tests {
                 .is_some_and(|pending| pending.answered)
         );
         assert!(ctx.has_requested_repaint(), "the next frame says it");
+    }
+
+    #[test]
+    fn unified_inbox_becomes_available_when_the_second_account_connects() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut app = App::headless(AppDirs::under(directory.path()), Settings::default()).0;
+        let ctx = egui::Context::default();
+        app.handle_link(LinkStatus::Connected, true);
+        app.apply(Action::AddAccount, &ctx);
+
+        assert!(app.adding_account);
+        assert!(!app.can_select_global_inbox());
+
+        app.handle_link(LinkStatus::Connecting, true);
+        assert!(!app.can_select_global_inbox());
+        app.handle_link(LinkStatus::Connected, true);
+
+        assert!(!app.adding_account);
+        assert!(app.account_before_adding.is_none());
+        assert!(app.can_select_global_inbox());
+        assert!(!app.global_inbox_selected());
+        app.apply(Action::SetInboxScope(None), &ctx);
+        assert!(app.unified_inbox_visible());
+    }
+
+    #[test]
+    fn unified_inbox_stays_selected_after_adding_a_third_account() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut app = App::headless(AppDirs::under(directory.path()), Settings::default()).0;
+        let ctx = egui::Context::default();
+        app.apply_backend_event(Event::Link(LinkStatus::Connected), true);
+        app.apply(Action::AddAccount, &ctx);
+        app.apply_backend_event(Event::Link(LinkStatus::Connected), true);
+        app.apply(Action::SetInboxScope(None), &ctx);
+        assert!(app.unified_inbox_visible());
+
+        app.apply(Action::AddAccount, &ctx);
+        app.apply_backend_event(Event::Link(LinkStatus::Connecting), true);
+        assert!(app.adding_account);
+        assert!(app.settings.unified_inbox);
+        app.apply_backend_event(Event::Link(LinkStatus::Connected), true);
+
+        assert_eq!(
+            app.accounts
+                .iter()
+                .filter(|account| account.is_linked())
+                .count(),
+            3
+        );
+        assert!(app.can_select_global_inbox());
+        assert!(app.global_inbox_selected());
+        assert!(app.unified_inbox_visible());
     }
 
     #[test]

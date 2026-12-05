@@ -1018,9 +1018,8 @@ msgid "Send reply: {label}"
 msgstr ""
 
 #: src/ui/conversation.rs:9590 src/ui/login.rs:307
-#, fuzzy
 msgid "Copy code"
-msgstr "Copiar texto"
+msgstr "Copiar código"
 
 #: src/ui/conversation.rs:9776 src/ui/dialogs.rs:2051
 msgid "Message"
@@ -1565,22 +1564,21 @@ msgstr "Sair do grupo e arquivar"
 
 #: src/ui/dialogs.rs:1802
 msgid "Link with a phone number"
-msgstr ""
+msgstr "Vincular com número de telefone"
 
 #: src/ui/dialogs.rs:1808
 msgid ""
 "Enter the WhatsApp phone number with its country code. Do not include a plus "
 "sign or leading zero. You will get a code to enter on the phone."
-msgstr ""
+msgstr "Digite o número do WhatsApp com o código do país, sem o sinal de mais nem zero à esquerda. Você receberá um código para digitar no celular."
 
 #: src/ui/dialogs.rs:1857
 msgid "Enter the whole number, starting with the country code"
-msgstr ""
+msgstr "Digite o número completo, começando pelo código do país"
 
 #: src/ui/dialogs.rs:1864
-#, fuzzy
 msgid "Get a code"
-msgstr "Código secreto"
+msgstr "Obter código"
 
 #: src/ui/dialogs.rs:1890
 #, fuzzy
@@ -3527,24 +3525,23 @@ msgstr "Cancelar (Esc)"
 
 #: src/ui/login.rs:16
 msgid "A native WhatsApp client."
-msgstr ""
+msgstr "Um cliente nativo do WhatsApp."
 
 #: src/ui/login.rs:92 src/ui/mod.rs:589
-#, fuzzy
 msgid "Connecting to WhatsApp…"
-msgstr "Não conectado ao WhatsApp"
+msgstr "Conectando ao WhatsApp…"
 
 #: src/ui/login.rs:99
 msgid "Linked. Waiting for your chats…"
-msgstr ""
+msgstr "Vinculado. Aguardando suas conversas…"
 
 #: src/ui/login.rs:108
 msgid "This computer was unlinked from your phone. Requesting a new code."
-msgstr ""
+msgstr "Este computador foi desvinculado do seu celular. Solicitando um novo código."
 
 #: src/ui/login.rs:117
 msgid "Requesting a new code…"
-msgstr ""
+msgstr "Solicitando um novo código…"
 
 #: src/ui/login.rs:147
 msgid "Start over…"
@@ -3553,51 +3550,48 @@ msgstr "Começar de novo…"
 #: src/ui/login.rs:165
 #, rust-format
 msgid "Requesting a code for +{phone}…"
-msgstr ""
+msgstr "Solicitando um código para +{phone}…"
 
 #: src/ui/login.rs:174
 msgid "Waiting for a code from WhatsApp…"
-msgstr ""
+msgstr "Aguardando um código do WhatsApp…"
 
 #: src/ui/login.rs:185
 msgid "Unofficial client. Using it may be against WhatsApp's terms of service."
-msgstr ""
+msgstr "Cliente não oficial. O uso pode contrariar os termos de serviço do WhatsApp."
 
 #: src/ui/login.rs:211
-#, fuzzy
 msgid "Link this computer"
-msgstr "Desconectar este computador"
+msgstr "Vincular este computador"
 
 #: src/ui/login.rs:225 src/ui/login.rs:281
-#, fuzzy
 msgid "Open WhatsApp on your phone"
-msgstr "Abra o WhatsApp no seu celular para acompanhá-la."
+msgstr "Abra o WhatsApp no seu celular"
 
 #: src/ui/login.rs:226 src/ui/login.rs:282
 msgid "Tap Menu or Settings, then Linked devices"
-msgstr ""
+msgstr "Em Menu ou Configurações, toque em Aparelhos conectados"
 
 #: src/ui/login.rs:227
 msgid "Tap Link a device and point the phone at this code"
-msgstr ""
+msgstr "Toque em Conectar um aparelho e escaneie o código"
 
 #: src/ui/login.rs:244
 msgid "Link with phone number instead"
-msgstr ""
+msgstr "Vincular com número de telefone"
 
 #: src/ui/login.rs:259
-#, fuzzy
 msgid "Enter this code on your phone"
-msgstr "Altere quem fica de fora no seu celular."
+msgstr "Digite este código no seu celular"
 
 #: src/ui/login.rs:264
 #, rust-format
 msgid "for +{phone}"
-msgstr ""
+msgstr "para +{phone}"
 
 #: src/ui/login.rs:285
 msgid "Tap Link a device, then Link with phone number instead"
-msgstr ""
+msgstr "Em Conectar um aparelho, escolha Conectar com número de telefone"
 
 #: src/ui/rail.rs:302
 msgid "Calls"

@@ -2669,6 +2669,9 @@ impl Worker {
                 .into_iter()
                 .map(|contact| (contact.id.clone(), contact))
                 .collect();
+            for (lid, pn) in &self.lid_to_pn {
+                Self::merge_contact_alias(&mut self.contacts, lid, pn);
+            }
         }
         self.retry_confirmed_message_removals();
         if self.me_pn.is_some() || self.me_lid.is_some() {
@@ -3606,6 +3609,9 @@ impl Worker {
         self.lid_to_pn.insert(lid.to_owned(), pn.to_owned());
         let chat = format!("{pn}@s.whatsapp.net");
         let lid_chat = format!("{lid}@lid");
+        if let Some(contact) = Self::merge_contact_alias(&mut self.contacts, lid, pn) {
+            self.emit(Event::Contacts(vec![contact]));
+        }
         let blocks_changed = self.blocklist.ids.as_mut().is_some_and(|ids| {
             let removed = ids.remove(&lid_chat);
             if removed {
@@ -3826,6 +3832,40 @@ impl Worker {
     }
 
     // --- names -----------------------------------------------------------
+
+    /// Carries names learned before WhatsApp linked the privacy ID to a phone.
+    /// A name already known for the phone takes precedence.
+    fn merge_contact_alias(
+        contacts: &mut HashMap<String, Contact>,
+        lid: &str,
+        pn: &str,
+    ) -> Option<Contact> {
+        let alias = contacts.get(&format!("{lid}@lid"))?;
+        let id = format!("{pn}@s.whatsapp.net");
+        let mut contact = contacts.get(&id).cloned().unwrap_or_else(|| Contact {
+            id: id.clone(),
+            ..Contact::default()
+        });
+        let mut changed = false;
+        if contact.full_name.as_deref().is_none_or(str::is_empty)
+            && let Some(name) = alias.full_name.as_ref().filter(|name| !name.is_empty())
+        {
+            contact.full_name = Some(name.clone());
+            contact.first_name = alias.first_name.clone();
+            changed = true;
+        }
+        if contact.push_name.as_deref().is_none_or(str::is_empty)
+            && let Some(name) = alias.push_name.as_ref().filter(|name| !name.is_empty())
+        {
+            contact.push_name = Some(name.clone());
+            changed = true;
+        }
+        if !changed {
+            return None;
+        }
+        contacts.insert(id, contact.clone());
+        Some(contact)
+    }
 
     fn contact_name(&self, id: &str) -> Option<String> {
         self.contacts.get(id).and_then(Contact::label)
@@ -18964,6 +19004,34 @@ mod tests {
         assert_eq!(context.non_jid_mentions, Some(2));
         assert_eq!(context.is_forwarded, Some(true));
         assert!(recorded_mention_ids(&forward).is_empty());
+    }
+
+    #[test]
+    fn a_contact_name_learned_under_a_privacy_id_survives_mapping_and_reload() {
+        let (mut worker, events, _, _) = receipt_tests::worker();
+        let phone = "4915700000002@s.whatsapp.net";
+        worker.remember_push_name("42@lid", "Ada");
+        worker.learn_lid("42", "4915700000002");
+        assert_eq!(worker.contact_name(phone).as_deref(), Some("~Ada"));
+        assert!(events.try_iter().any(|event| matches!(
+            event,
+            Event::Contacts(contacts) if contacts.iter().any(|contact| contact.id == phone)
+        )));
+
+        worker.contacts.clear();
+        worker.load_state();
+        assert_eq!(worker.contact_name(phone).as_deref(), Some("~Ada"));
+
+        worker
+            .archive
+            .upsert_contact(&Contact {
+                id: phone.into(),
+                full_name: Some("Ada Lovelace".into()),
+                ..Contact::default()
+            })
+            .unwrap();
+        worker.load_state();
+        assert_eq!(worker.contact_name(phone).as_deref(), Some("Ada Lovelace"));
     }
 
     /// A forward goes without the people its `@` tokens name, so nobody is

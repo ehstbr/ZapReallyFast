@@ -61,7 +61,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     }
     keys::handle(app, ctx);
     history_buttons(app, ctx);
-    let main_navigation = app.is_linked()
+    let show_login = app.adding_account || !app.is_linked();
+    let main_navigation = !show_login
         && app.chat_view()
         && app.dialog.is_none()
         && !app.show_update
@@ -89,7 +90,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     // The open chat's composer records its rect again below, if there is one.
     ctx.data_mut(|data| data.remove::<egui::Rect>(composer_rect_id()));
     titlebar_strip(app, ui);
-    if !app.is_linked() {
+    if show_login {
         login::show(app, ui);
         accounts::corner(app, ctx);
         dialogs::show(app, ctx);

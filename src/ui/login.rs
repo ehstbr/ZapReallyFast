@@ -235,7 +235,7 @@ fn qr_view(app: &mut App, ui: &mut egui::Ui, code: &str) {
                 theme::semibold(13.0),
                 palette.accent,
             );
-            theme::text(ui, step.as_ref(), theme::regular(13.0), palette.secondary);
+            theme::paragraph(ui, step.as_ref(), theme::regular(13.0), palette.secondary);
         });
     }
     ui.add_space(10.0);
@@ -294,7 +294,7 @@ fn pair_code_view(app: &mut App, ui: &mut egui::Ui, code: &str, phone: Option<&s
                 theme::semibold(13.0),
                 palette.accent,
             );
-            theme::text(ui, step.as_ref(), theme::regular(13.0), palette.secondary);
+            theme::paragraph(ui, step.as_ref(), theme::regular(13.0), palette.secondary);
         });
     }
     ui.add_space(10.0);

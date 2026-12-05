@@ -1128,22 +1128,6 @@ fn about(app: &mut App, ui: &mut egui::Ui) {
         }
     });
     ui.add_space(4.0);
-    if theme::link(
-        ui,
-        "Eduardo Henrique Teixeira",
-        theme::medium(13.0),
-        palette.link,
-    )
-    .clicked()
-    {
-        app.actions
-            .push(Action::OpenUrl("https://github.com/ehstbr".to_owned()));
-    }
-    if theme::link(ui, "ZapFast", theme::medium(13.0), palette.link).clicked() {
-        app.actions.push(Action::OpenUrl(
-            "https://github.com/crmne/zapfast".to_owned(),
-        ));
-    }
     if super::widgets::credit(ui, &palette, app.locale) {
         app.actions
             .push(Action::OpenUrl(super::widgets::AUTHOR_URL.to_owned()));

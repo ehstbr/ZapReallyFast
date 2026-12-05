@@ -839,6 +839,13 @@ fn international_format(digits: &str) -> Option<String> {
 
 fn grouped(digits: &str) -> String {
     let (country, national) = digits.split_at(country_code_len(digits).min(digits.len()));
+    // Older Brazilian contacts can still have eight-digit mobile numbers
+    // that the current numbering metadata rejects. Keep the DDD separate.
+    if country == "55" && matches!(national.len(), 10 | 11) && !national.starts_with('0') {
+        let (area, subscriber) = national.split_at(2);
+        let (prefix, suffix) = subscriber.split_at(subscriber.len() - 4);
+        return format!("+55 {area} {prefix}-{suffix}");
+    }
     let mut out = format!("+{country}");
     let mut start = 0;
     while start < national.len() {
@@ -1379,7 +1386,10 @@ mod tests {
         assert_eq!(phone("551140028922"), "+55 11 4002-8922");
         assert_eq!(phone("551149508333"), "+55 11 4950-8333");
         assert_eq!(phone("+55 (11) 99999-9999"), "+55 11 99999-9999");
-        assert_eq!(phone("551199999999"), "+55 119 999 9999");
+        assert_eq!(phone("551199999999"), "+55 11 9999-9999");
+        assert_eq!(phone("553784164126"), "+55 37 8416-4126");
+        assert_eq!(phone("+55 (37) 99999-9999"), "+55 37 99999-9999");
+        assert_eq!(grouped("5537999999999"), "+55 37 99999-9999");
         assert_eq!(phone("15551234567"), "+1 555 123 4567");
         assert_eq!(phone("97150123456"), "+971 501 234 56");
         assert_eq!(phone("3361234567"), "+33 612 345 67");
