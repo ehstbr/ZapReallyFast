@@ -1,6 +1,8 @@
 # ZapReallyFast
 
-<img src="docs/assets/images/logo.svg" alt="Ícone do ZapReallyFast" width="96" height="96">
+<p align="center">
+  <img src="docs/assets/images/logo.svg" alt="Ícone do ZapReallyFast" width="96" height="96">
+</p>
 
 Cliente nativo de WhatsApp para Debian e Ubuntu (amd64), mantido por [Eduardo Henrique Teixeira](https://github.com/ehstbr).
 
