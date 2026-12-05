@@ -358,13 +358,8 @@ protocol. These notes are for coding agents and new contributors.
 - Custom themes come from fastframe-theme (`theme::Catalog`, ZapFast's
   `fastframe_theme::Palette` impl in `src/theme.rs`): it scans local JSON
   palettes off the UI thread, and the app caches the last usable choice in
-  settings, with the palettes shared with Spotifast embedded as defaults. On Linux filesystem notifications reload the catalog and the active
-  Omarchy palette without a repaint timer; following Omarchy does not require
-  packaged assets. Changing `contrib/omarchy/zapreallyfast.json.tpl` means saving the
-  old text in `contrib/omarchy/previous/` and listing it in
-  `omarchy_previous_templates`, so untouched installed copies are upgraded. Native packages ship optional hooks and templates, preserving
-  existing per-user files. `reload-themes` uses the single-instance channel
-  without opening a window.
+  settings, with the palettes shared with Spotifast embedded as defaults. On Linux filesystem notifications reload the catalog.
+  `reload-themes` uses the single-instance channel without opening a window.
 - `src/theme.rs` owns colours, fonts, and icons; `src/ui/widgets.rs` the
   shared controls. New icons go in `assets/icons/` as 24px Lucide-style SVGs
   and in the `fastframe_icons::icons!` table; an icon fastframe-icons already

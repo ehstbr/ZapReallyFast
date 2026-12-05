@@ -584,8 +584,6 @@ fn sections(app: &App) -> Vec<Section> {
         .status(app.settings.custom_theme.as_deref());
     let detail = if let Some(status) = status {
         theme::theme_status(status).to_owned().into()
-    } else if app.custom_themes.follows_omarchy() {
-        translated(locale, "Follow system uses your Omarchy colours.")
     } else {
         Text::default()
     };

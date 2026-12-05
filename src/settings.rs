@@ -311,7 +311,7 @@ impl WallpaperColor {
     }
 
     /// The colour drawn under `palette`: [`Self::Theme`] is its chat colour,
-    /// read at draw time so a theme switch or Omarchy reload shows at once.
+    /// read at draw time so theme changes show at once.
     pub fn color32(self, palette: &crate::theme::Palette) -> egui::Color32 {
         match self.rgb() {
             Some([r, g, b]) => egui::Color32::from_rgb(r, g, b),
@@ -433,12 +433,6 @@ pub struct Settings {
         skip_serializing_if = "Option::is_none"
     )]
     pub custom_theme_cache: Option<crate::theme::CustomTheme>,
-    #[serde(
-        default,
-        deserialize_with = "fastframe_theme::read_cached_theme",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub system_theme_cache: Option<crate::theme::CustomTheme>,
     /// egui zoom factor.
     pub zoom: f32,
     pub sidebar_width: f32,
@@ -563,7 +557,6 @@ impl Default for Settings {
             interface_language: None,
             custom_theme: None,
             custom_theme_cache: None,
-            system_theme_cache: None,
             zoom: 1.0,
             sidebar_width: 300.0,
             unified_inbox: false,
@@ -641,14 +634,8 @@ impl Settings {
     }
 
     pub(crate) fn cached_palette(&self) -> Option<crate::theme::Palette> {
-        let theme = if self.custom_theme.is_some() {
-            self.custom_theme_cache.as_ref()
-        } else if self.theme == ThemeChoice::System {
-            self.system_theme_cache.as_ref()
-        } else {
-            None
-        };
-        theme.map(|theme| theme.palette)
+        self.custom_theme.as_ref()?;
+        self.custom_theme_cache.as_ref().map(|theme| theme.palette)
     }
 
     /// Returns the user key, built-in key, or `None`.

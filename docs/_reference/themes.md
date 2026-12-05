@@ -85,8 +85,6 @@ A file with a mistake is skipped, and its reason is in the log. ZapFast keeps
 the last palette that worked, so a broken or deleted file never resets your
 appearance.
 
-On Omarchy, **Follow system** already uses your current Omarchy colours, and
-ZapFast follows each theme change as it happens.
-Elsewhere on Linux it takes the light or dark preference your desktop
+On Linux, **Follow system** uses the light or dark preference your desktop
 publishes through its settings portal (GNOME, KDE, and Flatpak), and
 switches as soon as you change it.

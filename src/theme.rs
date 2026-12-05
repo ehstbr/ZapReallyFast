@@ -8,18 +8,8 @@ use egui::{Color32, CornerRadius, Response, Sense, Stroke, Vec2};
 /// A local JSON palette, known by its filename in the themes directory.
 pub type CustomTheme = fastframe_theme::CustomTheme<Palette>;
 
-/// The palettes Settings offers: local files, the shared presets, and on
-/// Linux the live Omarchy palette.
+/// The local palettes and bundled presets Settings offers.
 pub type Catalog = fastframe_theme::Catalog<Palette>;
-
-/// What a normal launch adds to the catalogue. Demos and tests leave it out
-/// and stay isolated from the desktop and its files.
-pub const DESKTOP_THEMES: fastframe_theme::DesktopThemes = fastframe_theme::DesktopThemes {
-    slug: "zapreallyfast",
-    omarchy_template: include_str!("../contrib/omarchy/zapreallyfast.json.tpl"),
-    omarchy_previous_templates: &[],
-    presets: true,
-};
 
 /// The shared palettes, as ZapFast reads them.
 pub fn presets() -> impl Iterator<Item = CustomTheme> {
@@ -45,7 +35,7 @@ pub fn theme_status(status: fastframe_theme::Status) -> &'static str {
             "Only 128 custom palettes can be listed. Keep fewer JSON files in the themes folder to see the rest."
         }
         Status::Problem(Problem::OmarchyUnreadable) => {
-            "The Omarchy palette could not be loaded. Keeping the last usable appearance. See the log for details."
+            "The desktop palette could not be loaded. Keeping the last usable appearance. See the log for details."
         }
         Status::Problem(Problem::LoaderFailed | _) => {
             "Custom themes could not be loaded. Run zapfast reload-themes to try again."
@@ -1972,47 +1962,6 @@ mod tests {
         assert!(
             fastframe_theme::parse_palette::<Palette>(r##"{"colors":{"typo":"#ffffff"}}"##)
                 .is_err()
-        );
-    }
-
-    /// ZapFast's Omarchy template adds the chat colours to the base ones and
-    /// renders as Omarchy's own renderer does.
-    #[test]
-    fn the_omarchy_template_renders_like_omarchy_in_light_and_dark_themes() {
-        const TEMPLATE: &str = include_str!("../contrib/omarchy/zapreallyfast.json.tpl");
-        for (colors, expected) in [
-            (
-                include_str!("../tests/fixtures/omarchy/catppuccin.tsv"),
-                include_str!("../tests/fixtures/omarchy/catppuccin.json"),
-            ),
-            (
-                include_str!("../tests/fixtures/omarchy/catppuccin-latte.tsv"),
-                include_str!("../tests/fixtures/omarchy/catppuccin-latte.json"),
-            ),
-        ] {
-            let actual =
-                fastframe_theme::omarchy::render_seed::<Palette>(TEMPLATE, colors).unwrap();
-            assert_eq!(
-                serde_json::from_str::<serde_json::Value>(&actual).unwrap(),
-                serde_json::from_str::<serde_json::Value>(expected).unwrap()
-            );
-        }
-        assert_eq!(DESKTOP_THEMES.omarchy_template, TEMPLATE);
-        // A copy of the current template is never taken for an outdated one.
-        assert!(
-            !DESKTOP_THEMES
-                .omarchy_previous_templates
-                .contains(&TEMPLATE)
-        );
-    }
-
-    /// The hook packages install must be the one fastframe-theme describes.
-    /// A Windows checkout may turn its line endings into CRLF.
-    #[test]
-    fn the_shipped_omarchy_hook_has_not_drifted() {
-        assert_eq!(
-            include_str!("../contrib/omarchy/zapreallyfast-theme").replace("\r\n", "\n"),
-            fastframe_theme::omarchy::hook_script(DESKTOP_THEMES.slug)
         );
     }
 

@@ -102,10 +102,6 @@ group being named, and `new-group-creating` it on its way; `group-info`,
 `group-info-rename`, `group-info-saving`, and `group-info-locked` a group's
 editable info; `meta-ai` a Meta AI reply with code and a table.
 The editable group includes a multiline description; the locked group has none.
-For deterministic theme screenshots, `--demo-page settings,omarchy` and
-`--demo-page settings,omarchy-light` preview following dark and light Omarchy
-palettes without changing the desktop theme.
-
 Use `--demo-page preview` for a photo viewer with three pictures, text between
 the second and third picture. Hover over the photo to show the previous/next
 arrows on it, or use Left/Right arrow keys. Use `--demo-hover 590,450` to
@@ -126,12 +122,6 @@ content:
 ./target/debug/zapreallyfast --demo --demo-page interactive-media --demo-shot interactive.png
 ./target/debug/zapreallyfast --demo --demo-page interactive-media,light --demo-shot interactive-light.png
 ```
-
-On Omarchy, run `omarchy screenrecord`, select the demo window, then press Space
-in ZapFast. Recording has no audio unless you explicitly enable desktop or
-microphone audio. Stop with `omarchy screenrecord --stop-recording` after the
-tour finishes. The default capture records a fixed rectangle, so keep the demo
-window visible and stationary until recording stops.
 
 To annotate the video with a visible pointer, click rings, and outlined shortcut
 labels, add `--demo-tour-events tour.json` when launching the tour. After

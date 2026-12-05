@@ -2840,25 +2840,6 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.call_local_frame = None;
             }
             "wallpaper-image" => wallpaper_image_sample(app),
-            "omarchy" | "omarchy-light" => {
-                let mut themes: Vec<_> = crate::theme::presets().collect();
-                let filename = if part == "omarchy-light" {
-                    "Catppuccin Latte.json"
-                } else {
-                    "Catppuccin.json"
-                };
-                let mut system = themes
-                    .iter()
-                    .find(|t| t.filename == filename)
-                    .unwrap()
-                    .clone();
-                system.filename = "omarchy.json".into();
-                app.settings.theme = crate::settings::ThemeChoice::System;
-                app.settings.custom_theme = None;
-                app.settings.system_theme_cache = Some(system.clone());
-                themes.push(system);
-                app.custom_themes = crate::theme::Catalog::preview(themes, true);
-            }
             choice if choice.starts_with("theme=") => {
                 let themes: Vec<_> = crate::theme::presets().collect();
                 if let Some(theme) = themes
@@ -9737,8 +9718,6 @@ mod tests {
             "update-failed",
             "update-managed",
             "themes",
-            "settings,omarchy",
-            "settings,omarchy-light",
             "poll",
             "poll-create",
             "theme=Catppuccin.json",

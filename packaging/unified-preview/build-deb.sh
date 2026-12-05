@@ -16,8 +16,6 @@ install -D -m 644 README.md "$root/usr/share/doc/zapreallyfast/README.md"
 install -D -m 644 THIRD-PARTY-NOTICES.md "$root/usr/share/doc/zapreallyfast/THIRD-PARTY-NOTICES.md"
 install -D -m 644 packaging/applications/zapreallyfast.desktop "$root/usr/share/applications/zapreallyfast.desktop"
 install -D -m 644 packaging/icons/zapreallyfast.svg "$root/usr/share/icons/hicolor/scalable/apps/zapreallyfast.svg"
-install -D -m 644 contrib/omarchy/zapreallyfast.json.tpl "$root/usr/share/zapreallyfast/omarchy/zapreallyfast.json.tpl"
-install -D -m 755 contrib/omarchy/zapreallyfast-theme "$root/usr/share/zapreallyfast/omarchy/zapreallyfast-theme"
 cat > "$root/DEBIAN/control" <<CONTROL
 Package: zapreallyfast
 Version: $version

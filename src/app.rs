@@ -1457,8 +1457,9 @@ impl App {
         app.badge = Some(crate::notify::Badge::new(fastframe_desktop::desktop_entry(
             "zapreallyfast",
         )));
-        app.custom_themes
-            .enable_desktop_themes(crate::theme::DESKTOP_THEMES);
+        if let Err(error) = fastframe_theme::presets::install(&app.dirs.config.join("themes")) {
+            log::warn!("could not install the theme presets: {error}");
+        }
         app.load_custom_themes();
         // Reading the desktop's font settings may wait on D-Bus; keep it off
         // the first frame.
@@ -7303,28 +7304,13 @@ impl App {
         }
     }
 
-    /// Keeps the selected and the desktop's palettes in settings, so the
-    /// last usable appearance survives a missing file or a slow scan.
+    /// Caches the selected palette so it survives a missing file or slow scan.
     fn cache_custom_themes(&mut self) {
-        let mut changed = false;
         if let Some(filename) = &self.settings.custom_theme
             && let Some(theme) = self.custom_themes.find(filename)
             && self.settings.custom_theme_cache.as_ref() != Some(theme)
         {
             self.settings.custom_theme_cache = Some(theme.clone());
-            changed = true;
-        }
-        if self.custom_themes.follows_omarchy() {
-            if let Some(theme) = self.custom_themes.system_theme()
-                && self.settings.system_theme_cache.as_ref() != Some(theme)
-            {
-                self.settings.system_theme_cache = Some(theme.clone());
-                changed = true;
-            }
-        } else if self.settings.system_theme_cache.take().is_some() {
-            changed = true;
-        }
-        if changed {
             self.mark_settings_dirty();
         }
     }
@@ -7395,7 +7381,7 @@ impl App {
             self.applied_dark = None;
         }
         // A change of colours after the window's first is revealed from the
-        // middle outwards, as Omarchy does; the old palette stays until the
+        // middle outwards; the old palette stays until the
         // window's picture of it arrives.
         // A vibrant window's picture misses the desktop behind it, so changes
         // to or from one switch at once.
@@ -19916,7 +19902,7 @@ mod tests {
     }
 
     #[test]
-    fn custom_theme_cache_survives_a_missing_file_and_follows_system_updates() {
+    fn custom_theme_cache_survives_a_missing_file() {
         use crate::theme::{Catalog, CustomTheme};
         let mut app = app();
         let ctx = egui::Context::default();
@@ -19936,14 +19922,6 @@ mod tests {
         assert_eq!(app.palette, first.palette);
         app.apply(Action::SetTheme(ThemeChoice::System), &ctx);
         assert!(app.settings.custom_theme.is_none());
-        let mut system = first;
-        system.filename = "omarchy.json".into();
-        system.palette.accent = egui::Color32::GREEN;
-        app.custom_themes = Catalog::preview(vec![system.clone()], true);
-        app.cache_custom_themes();
-        assert_eq!(app.settings.system_theme_cache.as_ref(), Some(&system));
-        app.apply_theme(&ctx);
-        assert_eq!(app.palette.accent, egui::Color32::GREEN);
         app.apply(Action::SetTheme(ThemeChoice::Light), &ctx);
         assert_eq!(app.palette, Palette::light());
     }

@@ -36,7 +36,7 @@ Every Linux package is on the [download page](/download/#linux). In short:
 
 | Distribution | How |
 | --- | --- |
-| Arch, Manjaro, CachyOS, Omarchy | `yay -S zapfast-bin` from the AUR |
+| Arch, Manjaro, CachyOS | `yay -S zapfast-bin` from the AUR |
 | Fedora | `sudo dnf copr enable paolino/zapfast`, then `sudo dnf install zapfast` |
 | Debian, Ubuntu, Linux Mint, Pop!_OS | the `.deb` from the download page: `sudo apt install ./zapfast_*_amd64.deb` |
 | Other RPM distributions | the `.rpm` from the download page |
@@ -57,7 +57,7 @@ walks through it.
 - **It stays running.** Closing the window keeps ZapFast in the tray, and
   notifications open the chat at the message they announced.
 - **Your desktop's look.** Light, dark or the system's, your own colour
-  themes, and on Omarchy your desktop theme.
+  themes.
 - **Several numbers.** Link more than one WhatsApp number and switch between
   them in one window.
 
