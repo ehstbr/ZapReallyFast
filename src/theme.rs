@@ -15,13 +15,9 @@ pub type Catalog = fastframe_theme::Catalog<Palette>;
 /// What a normal launch adds to the catalogue. Demos and tests leave it out
 /// and stay isolated from the desktop and its files.
 pub const DESKTOP_THEMES: fastframe_theme::DesktopThemes = fastframe_theme::DesktopThemes {
-    slug: "zapfast",
+    slug: "zapreallyfast",
     omarchy_template: include_str!("../contrib/omarchy/zapreallyfast.json.tpl"),
-    // Every template ZapFast shipped before, so an untouched copy installed
-    // by an older release is replaced with the current one.
-    omarchy_previous_templates: &[include_str!(
-        "../contrib/omarchy/previous/zapfast-1.json.tpl"
-    )],
+    omarchy_previous_templates: &[],
     presets: true,
 };
 
@@ -2016,7 +2012,7 @@ mod tests {
     fn the_shipped_omarchy_hook_has_not_drifted() {
         assert_eq!(
             include_str!("../contrib/omarchy/zapreallyfast-theme").replace("\r\n", "\n"),
-            fastframe_theme::omarchy::hook_script("zapfast")
+            fastframe_theme::omarchy::hook_script(DESKTOP_THEMES.slug)
         );
     }
 
