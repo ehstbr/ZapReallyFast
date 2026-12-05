@@ -26,11 +26,15 @@ every configured input and recipe asset under `dist/`, then run
 `native-packages build --version 1.2.3 --target linux-amd64 --target linux-arm64`. Outputs go to
 `dist/packages/1.2.3`; use `--output` for a fresh destination when rebuilding.
 
-Stable tags run the existing native build jobs first. After binaries and
-`checksums.txt` are published, the shared workflow verifies their hashes,
-builds the configured packages, and attaches them to the GitHub release.
-Configured recipes are attached as an archive. Package checksums are separate
-from the original binary checksums. PR validation never publishes.
+The fork's [manual desktop build](.github/workflows/unified-preview.yml)
+uploads a Debian amd64 package, a Windows x64 MSI, and a universal macOS DMG
+as separate GitHub Actions artifacts. Each includes SHA-256 checksums and the
+source commit. The MSI is unsigned and the DMG uses an ad-hoc signature
+without notarization. These builds use the current ZapFast package identity.
+The workflow does not publish GitHub Releases or downstream packages.
+
+The tag-based release workflow and the publishing commands below describe
+the upstream packaging setup. The fork keeps the recipes for local use.
 
 Review or publish an existing build with the same installed CLI:
 
