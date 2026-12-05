@@ -26,11 +26,17 @@ every configured input and recipe asset under `dist/`, then run
 `native-packages build --version 1.2.3 --target linux-amd64 --target linux-arm64`. Outputs go to
 `dist/packages/1.2.3`; use `--output` for a fresh destination when rebuilding.
 
-Stable tags run the existing native build jobs first. After binaries and
-`checksums.txt` are published, the shared workflow verifies their hashes,
-builds the configured packages, and attaches them to the GitHub release.
-Configured recipes are attached as an archive. Package checksums are separate
-from the original binary checksums. PR validation never publishes.
+The [Debian amd64 workflow](.github/workflows/build-deb.yml) runs on each push
+to `main` and can also be started manually. The
+[Windows x64 MSI](.github/workflows/build-windows.yml) and
+[universal macOS DMG](.github/workflows/build-macos.yml) builds run on demand.
+Each build uploads its own artifact. Each includes SHA-256 checksums and the
+source commit. The MSI is unsigned and the DMG uses an ad-hoc signature
+without notarization. These builds use the current ZapFast package identity.
+The workflows upload artifacts to Actions for manual distribution.
+
+The tag-based release workflow and the publishing commands below describe
+the upstream packaging setup. The fork keeps the recipes for local use.
 
 Review or publish an existing build with the same installed CLI:
 

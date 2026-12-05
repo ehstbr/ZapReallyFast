@@ -201,10 +201,17 @@ fn main() -> eframe::Result<()> {
 }
 
 fn run() -> eframe::Result<()> {
-    // First, before parsing the command line or touching any state: run the
-    // update helper when asked (`--apply-update <job>`, then exit), and take
-    // `--update-receipt` and `--update-error` off the command line.
-    let launch = fastframe_update::intercept(&zapfast::updates::CONFIG);
+    // Only update-enabled builds may dispatch the updater helper.
+    let launch = if zapfast::updates::ENABLED {
+        fastframe_update::intercept(&zapfast::updates::CONFIG)
+    } else {
+        fastframe_update::Launch {
+            arguments: std::env::args_os().collect(),
+            receipt: None,
+            error: None,
+            failure: None,
+        }
+    };
     let cli = Cli::parse_from(&launch.arguments);
     let discovered = paths::AppDirs::discover();
     // A control command only talks to the running copy: whatever the answer,

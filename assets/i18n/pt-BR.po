@@ -481,19 +481,19 @@ msgstr "Etiquetas"
 
 #: src/ui/chats.rs:2093
 msgid "Mark as read"
-msgstr ""
+msgstr "Marcar como lida"
 
 #: src/ui/chats.rs:2103
 msgid "Mark as unread"
-msgstr ""
+msgstr "Marcar como não lida"
 
 #: src/ui/chats.rs:2109 src/ui/conversation.rs:673
 msgid "Unpin"
-msgstr ""
+msgstr "Desafixar"
 
 #: src/ui/chats.rs:2111 src/ui/conversation.rs:675
 msgid "Pin to top"
-msgstr ""
+msgstr "Fixar no topo"
 
 #: src/ui/chats.rs:2136 src/ui/conversation.rs:678
 #, fuzzy
@@ -525,7 +525,7 @@ msgstr "Copiar número"
 
 #: src/ui/chats.rs:2210 src/ui/conversation.rs:671
 msgid "Info"
-msgstr ""
+msgstr "Informações"
 
 #: src/ui/chats.rs:2262
 #, fuzzy
@@ -544,7 +544,7 @@ msgstr "Som de menção"
 
 #: src/ui/chats.rs:2274
 msgid "Custom"
-msgstr ""
+msgstr "Personalizado"
 
 #: src/ui/chats.rs:2279 src/ui/settings.rs:2005
 msgid "Choose a file…"
@@ -556,17 +556,16 @@ msgid "Notification sound"
 msgstr "Notificações"
 
 #: src/ui/chats.rs:2313
-#, fuzzy
 msgid "8 hours"
-msgstr "24 horas"
+msgstr "8 horas"
 
 #: src/ui/chats.rs:2317
 msgid "1 week"
-msgstr ""
+msgstr "1 semana"
 
 #: src/ui/chats.rs:2320
 msgid "Always"
-msgstr ""
+msgstr "Sempre"
 
 #: src/ui/conversation.rs:264
 #, rust-format
@@ -2118,7 +2117,7 @@ msgstr "Desativar"
 #: src/ui/settings.rs:1149
 #, fuzzy
 msgid "Open themes folder"
-msgstr "Abrir pasta"
+msgstr "Abrir pasta de temas"
 
 #: src/ui/settings.rs:1160
 msgid "How to make a theme"
@@ -2431,8 +2430,8 @@ msgstr "Nenhuma chamada encontrada"
 #, rust-format
 msgid "{} participant"
 msgid_plural "{} participants"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{} participante"
+msgstr[1] "{} participantes"
 
 #: src/ui/calls.rs:554
 msgid "Frequently contacted"
@@ -3315,14 +3314,12 @@ msgid "Not linked"
 msgstr "Não conectado"
 
 #: src/ui/accounts.rs:203 src/ui/accounts.rs:321
-#, fuzzy
 msgid "Mute notifications"
-msgstr "Notificações"
+msgstr "Silenciar notificações"
 
 #: src/ui/accounts.rs:319
-#, fuzzy
 msgid "Unmute notifications"
-msgstr "Limitar notificações repetidas"
+msgstr "Reativar notificações"
 
 #: src/ui/accounts.rs:335
 #, rust-format
@@ -4123,3 +4120,66 @@ msgstr "Enter envia"
 
 #~ msgid "Next pinned message"
 #~ msgstr "Próxima mensagem fixada"
+
+msgid "Application"
+msgstr "Aplicativo"
+
+msgid "Back (Esc)"
+msgstr "Voltar (Esc)"
+
+msgid "Closing the window keeps ZapFast in the Dock. Quit with Ctrl+Q."
+msgstr "Fechar a janela mantém o ZapFast no Dock. Para sair, pressione Ctrl+Q."
+
+msgid "Show in the menu bar"
+msgstr "Mostrar na barra de menus"
+
+msgid "No chats yet"
+msgstr "Nenhuma conversa ainda"
+
+msgid "Choose All to see every chat."
+msgstr "Selecione “Todas” para ver todas as conversas."
+
+msgid "Nothing archived"
+msgstr "Nenhuma conversa arquivada"
+
+msgid "Archived chats appear here."
+msgstr "As conversas arquivadas aparecem aqui."
+
+msgid "No unread chats"
+msgstr "Nenhuma conversa não lida"
+
+msgid "No private chats"
+msgstr "Nenhuma conversa privada"
+
+msgid "No channels"
+msgstr "Nenhum canal"
+
+msgid "No groups"
+msgstr "Nenhum grupo"
+
+msgid "Loading your chats"
+msgstr "Carregando suas conversas"
+
+msgid "Receiving history from your phone."
+msgstr "Recebendo o histórico do seu telefone."
+
+msgid "Use New chat to message a contact or yourself."
+msgstr "Use Nova conversa para enviar uma mensagem a um contato ou a você mesmo."
+
+msgid "Voice message speed"
+msgstr "Velocidade das mensagens de voz"
+
+msgid "Default ({speed})"
+msgstr "Padrão ({speed})"
+
+msgid "Follow system"
+msgstr "Seguir o sistema"
+
+msgid "Light"
+msgstr "Claro"
+
+msgid "Dark"
+msgstr "Escuro"
+
+msgid "Messages"
+msgstr "Mensagens"

@@ -442,6 +442,8 @@ pub struct Settings {
     /// egui zoom factor.
     pub zoom: f32,
     pub sidebar_width: f32,
+    /// Show ordinary chats across all linked accounts.
+    pub unified_inbox: bool,
     /// Width of the search pane beside the open chat.
     pub search_pane_width: f32,
     /// Width of the info panel beside the open chat.
@@ -564,6 +566,7 @@ impl Default for Settings {
             system_theme_cache: None,
             zoom: 1.0,
             sidebar_width: 300.0,
+            unified_inbox: false,
             search_pane_width: 380.0,
             info_pane_width: 380.0,
             enter_sends: true,
@@ -822,6 +825,7 @@ impl Settings {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AccountSettings {
+    pub accent_rgb: Option<[u8; 3]>,
     pub send_read_receipts: bool,
     pub send_typing: bool,
     #[serde(alias = "auto_download_images")]
@@ -848,6 +852,7 @@ pub struct AccountSettings {
 impl Default for AccountSettings {
     fn default() -> Self {
         Self {
+            accent_rgb: None,
             send_read_receipts: true,
             send_typing: true,
             auto_download: true,
@@ -866,6 +871,7 @@ impl Default for AccountSettings {
 impl AccountSettings {
     pub fn from_legacy(settings: &Settings) -> Self {
         Self {
+            accent_rgb: None,
             send_read_receipts: settings.send_read_receipts,
             send_typing: settings.send_typing,
             auto_download: settings.auto_download,

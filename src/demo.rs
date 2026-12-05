@@ -3290,7 +3290,7 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             // A second number linked beside the first, with unread chats of
             // its own, and the switcher under our avatar open; with
             // `accounts-muted` that number's notifications are off.
-            "accounts" | "accounts-closed" | "accounts-muted" => {
+            "accounts" | "accounts-closed" | "accounts-muted" | "unified-inbox" => {
                 if app.accounts.len() < 2 {
                     let id = crate::model::AccountId::parse("2").expect("demo account");
                     if let Ok((mut work, _)) = crate::account::Account::detached(
@@ -3318,7 +3318,10 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 {
                     work.settings.notifications = false;
                 }
-                app.account_menu = part != "accounts-closed";
+                app.account_menu = matches!(part, "accounts" | "accounts-muted");
+                if part == "unified-inbox" {
+                    app.settings.unified_inbox = true;
+                }
             }
             // One pinned message: its line under the chat header and its mark
             // on the bubble.
@@ -18756,8 +18759,8 @@ mod tests {
         };
         let closed = labels(&mut app, &ctx);
         assert!(
-            closed.contains(&"Switch account".to_owned()),
-            "the avatar opens the account switcher: {closed:?}"
+            closed.contains(&"Add account".to_owned()),
+            "the account strip offers account linking: {closed:?}"
         );
         assert!(
             closed.contains(&"Settings (Ctrl+,)".to_owned()),
@@ -18781,7 +18784,6 @@ mod tests {
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
         app.attach(&ctx);
-        app.account_menu = true;
         let mut labels = Vec::new();
         for _ in 0..3 {
             let mut output = ctx.run_ui(
@@ -18819,8 +18821,7 @@ mod tests {
         }
     }
 
-    /// Each account in the switcher has a bell, and a muted one says so to a
-    /// screen reader on its row, not only by its crossed-out bell.
+    /// The top account selector states which account has notifications muted.
     #[test]
     fn the_switcher_says_which_accounts_are_muted() {
         let mut app = app();
@@ -18854,25 +18855,9 @@ mod tests {
                 .map(|(_, node)| node)
                 .collect();
         }
-        // The tree's nodes come in hash order, which differs between builds
-        // (ahash takes another path with AES enabled, #885), so the bells
-        // are put in the order the rows are drawn.
-        let mut bells: Vec<_> = nodes
-            .iter()
-            .filter(|node| node.label() == Some("Mute notifications"))
-            .map(|node| {
-                (
-                    node.bounds().expect("a drawn bell").y0,
-                    node.toggled() == Some(egui::accesskit::Toggled::True),
-                )
-            })
-            .collect();
-        bells.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let bells: Vec<_> = bells.into_iter().map(|(_, on)| on).collect();
-        assert_eq!(bells, [false, true], "one bell per account, the second on");
-        // Only the muted account's row says so, not the one on screen.
         let said: Vec<_> = nodes
             .iter()
+            .filter(|node| node.role() == egui::Role::RadioButton)
             .filter_map(|node| node.label())
             .filter(|label| label.ends_with(", notifications muted"))
             .collect();
@@ -23892,6 +23877,8 @@ mod tests {
                 Stop::Locked,
                 Stop::Settings,
                 Stop::Profile,
+                Stop::OtherAccount(0),
+                Stop::AddAccount,
                 Stop::NewChat,
                 Stop::Sidebar,
                 Stop::Search,
@@ -24009,6 +23996,8 @@ mod tests {
                         Stop::Locked,
                         Stop::Settings,
                         Stop::Profile,
+                        Stop::OtherAccount(0),
+                        Stop::AddAccount,
                         Stop::Sidebar
                     ]
                 );
@@ -26880,8 +26869,12 @@ mod rail_tests {
             let shown_starred = starred;
             let settings = destination_rect(&ctx, Destination::Settings);
             let shown_settings = settings;
-            let me = stop_rect(&ctx, Stop::Profile).expect("our avatar is drawn");
-            for rect in top.iter().chain([&starred, &settings, &me]) {
+            let switcher = stop_rect(&ctx, Stop::Profile).expect("the rail switcher is drawn");
+            let top_account =
+                stop_rect(&ctx, Stop::OtherAccount(0)).expect("the top account is drawn");
+            assert!(rail.contains_rect(switcher));
+            assert!(top_account.left() >= rail.right());
+            for rect in top.iter().chain([&starred, &settings]) {
                 assert!(rail.contains_rect(*rect), "{macos}: {rect:?} in {rail:?}");
             }
             assert!(top[0].bottom() <= top[1].top());
@@ -26901,13 +26894,9 @@ mod rail_tests {
                 "{macos}: at the foot"
             );
             assert_eq!(starred.size(), egui::vec2(36.0, 36.0));
-            assert!(
-                (me.top() - settings.bottom() - 8.0).abs() < 0.5
-                    && (rail.bottom() - me.bottom() - 8.0).abs() < 0.5,
-                "{macos}: Settings, our avatar and the edge 8 points apart: {settings:?} {me:?}"
-            );
+            assert!((switcher.top() - settings.bottom() - 8.0).abs() < 0.5);
+            assert!((rail.bottom() - switcher.bottom() - 8.0).abs() < 0.5);
             assert_eq!(settings.size(), egui::vec2(36.0, 36.0));
-            assert_eq!(me.size(), egui::vec2(32.0, 32.0));
             // A Mac lays out its own way whichever the preview says.
             if crate::theme::macos_chrome(&ctx) {
                 assert!(
@@ -27099,7 +27088,7 @@ mod rail_tests {
         }
     }
 
-    /// Wheel scrolling reaches the account button at the minimum height;
+    /// Wheel scrolling reaches the Settings button at the minimum height;
     /// growing the window restores the usual top and bottom positions.
     #[test]
     fn a_short_rail_scrolls_and_resets_when_the_window_grows() {
@@ -27107,12 +27096,12 @@ mod rail_tests {
             for page in ["chat", "rail"] {
                 let (mut app, ctx) = open(page, macos);
                 let chats = destination_rect(&ctx, Destination::Chats);
-                let profile = stop_rect(&ctx, Stop::Profile).unwrap();
-                let size = egui::vec2(1180.0, 300.0);
+                let settings = stop_rect(&ctx, Stop::Settings).unwrap();
+                let size = egui::vec2(1180.0, 240.0);
                 for _ in 0..3 {
                     frame_at(&mut app, &ctx, size, Vec::new());
                 }
-                assert!(stop_rect(&ctx, Stop::Profile).unwrap().bottom() > size.y);
+                assert!(stop_rect(&ctx, Stop::Settings).unwrap().bottom() > size.y);
                 let pointer = destination_rect(&ctx, Destination::Calls).center();
                 frame_at(
                     &mut app,
@@ -27132,18 +27121,18 @@ mod rail_tests {
                 for _ in 0..30 {
                     frame_at(&mut app, &ctx, size, Vec::new());
                 }
-                let id = focus::control(&ctx, Stop::Profile).unwrap();
+                let id = focus::control(&ctx, Stop::Settings).unwrap();
                 let response = ctx.read_response(id).unwrap();
                 assert_eq!(
                     response.interact_rect, response.rect,
-                    "{page}, macOS={macos}: the account button is fully visible after scrolling"
+                    "{page}, macOS={macos}: the Settings button is fully visible after scrolling"
                 );
                 assert!(rail_rect(&ctx).unwrap().contains_rect(response.rect));
                 for _ in 0..3 {
                     frame(&mut app, &ctx, 1180.0, Vec::new());
                 }
                 assert_eq!(destination_rect(&ctx, Destination::Chats), chats);
-                assert_eq!(stop_rect(&ctx, Stop::Profile), Some(profile));
+                assert_eq!(stop_rect(&ctx, Stop::Settings), Some(settings));
             }
         }
     }

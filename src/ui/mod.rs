@@ -28,6 +28,7 @@ pub mod picker;
 pub mod polls;
 pub mod rail;
 pub mod settings;
+mod unified_inbox;
 pub mod update;
 mod voice_bar;
 pub mod widgets;
@@ -50,6 +51,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     // Locked, nothing else is drawn: no chat list, no messages, no dialogs,
     // no toasts, and no shortcut reaches them.
     if app.app_lock.is_locked() {
+        app.close_settings_window();
         titlebar_strip(app, ui);
         lock::show(app, ui);
         focus_ring(app, ctx);
@@ -128,6 +130,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     focus_ring(app, ctx);
     announce(app, ctx);
     window_chrome(app, ui);
+    settings::window(app, ctx);
 }
 
 /// Whether a narrow window shows the list pane: the chat list with no chat
@@ -175,6 +178,27 @@ fn main_view(app: &mut App, ui: &mut egui::Ui, list_only: bool) {
         if full_list {
             chats::show(app, ui);
         }
+    }
+    if app.page != Page::Wallpaper && (narrow(ui.ctx()) || crowded || !full_list) {
+        let room = caption_room(ui.ctx(), ui.available_rect_before_wrap(), 96.0);
+        ui.add_space(room.top);
+        ui.horizontal(|ui| {
+            let left = if narrow(ui.ctx()) && theme::macos_chrome(ui.ctx()) {
+                theme::traffic_light_inset(ui.ctx()).max(room.left)
+            } else {
+                room.left
+            };
+            ui.add_space(left);
+            let width = (ui.available_width() - room.right).max(0.0);
+            ui.allocate_ui_with_layout(
+                vec2(width, 0.0),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.set_max_width(width);
+                    unified_inbox::scope_bar(app, ui);
+                },
+            );
+        });
     }
     let search_overlay = pane::show(app, ui);
     let info_overlay = info::show(app, ui);

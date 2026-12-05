@@ -1,25 +1,18 @@
-name: ZapFast - Linux Build
-# Deliberately manual, without publication, secrets, or upstream release jobs.
+name: Build Linux DEB
+
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
-      baseline:
-        description: Build unmodified upstream demo (no unified feature tests)
-        type: boolean
-        default: false
-      package_candidate:
-        description: Build replacement DEB (only after fork updater safeguards and tests)
-        type: boolean
-        default: false
       full_tests:
-        description: Also run all library tests with demo enabled
+        description: Run the full Linux library test suite
         type: boolean
-        default: false
+        default: true
+
 permissions:
   contents: read
-concurrency:
-  group: unified-preview-${{ github.ref }}
-  cancel-in-progress: true
+
 jobs:
   linux-amd64:
     runs-on: ubuntu-24.04
@@ -33,11 +26,9 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates curl git build-essential pkg-config \
+            ca-certificates curl git build-essential pkg-config fonts-dejavu-core \
             libxkbcommon-dev libwayland-dev libgl1-mesa-dev libasound2-dev \
-            libpipewire-0.3-dev clang libclang-dev cmake perl \
-            xvfb xauth libgl1-mesa-dri libegl1 libxkbcommon-x11-0 \
-            libx11-xcb1 libxcursor1 libxi6 libxrandr2
+            libpipewire-0.3-dev clang libclang-dev cmake perl
       - uses: actions/checkout@v7
       - name: Install pinned Rust toolchain
         run: |
@@ -51,46 +42,43 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git rev-parse HEAD
           df -h
-      - name: Formatting report (advisory on preview)
+      - name: Formatting report (advisory)
         continue-on-error: true
         run: cargo fmt --all --check
       - name: Unified inbox focused tests
-        if: ${{ !inputs.baseline }}
         run: cargo test --locked --lib --features demo unified_inbox -- --nocapture
       - name: Full library test suite
-        if: ${{ inputs.full_tests }}
+        if: ${{ github.event_name == 'push' || inputs.full_tests }}
         run: cargo test --locked --lib --features demo
-      - name: Build optimized offline demo
-        run: cargo build --locked --release --features demo
-      - name: Build normal replacement candidate
-        if: ${{ inputs.package_candidate && !inputs.baseline }}
+      - name: Build and verify the Debian package
         shell: bash
         run: |
           set -euo pipefail
           # The third patch disables all upstream updater requests. Do not
           # create an installable candidate without this guard.
           grep -Fx 'pub const ENABLED: bool = false;' src/updates.rs
-          cargo test --locked --lib updates::tests::the_updater_is_disabled -- --nocapture
-          cargo build --locked --release --target-dir target/normal
+          cargo test --locked --lib --features demo updates::tests::the_updater_is_disabled -- --nocapture
+          cargo build --locked --release
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
           short=${GITHUB_SHA:0:12}
+          package_version="$version+fork.3.$short"
           mkdir -p dist
-          bash packaging/unified-preview/build-deb.sh target/normal/release/zapfast "$version+fork.1.$short" dist
-          (cd dist && sha256sum ./*.deb > SHA256SUMS)
-      - name: Record source revision
-        run: |
-          mkdir -p dist
+          bash packaging/unified-preview/build-deb.sh target/release/zapfast "$package_version" dist
+          deb=$(find dist -maxdepth 1 -name 'zapfast_*_amd64.deb' -print -quit)
+          test -n "$deb"
+          test "$(dpkg-deb -f "$deb" Package)" = zapfast
+          test "$(dpkg-deb -f "$deb" Architecture)" = amd64
+          test "$(dpkg-deb -f "$deb" Version)" = "$package_version"
+          smoke=$(mktemp -d)
+          trap 'rm -rf "$smoke"' EXIT
+          dpkg-deb -x "$deb" "$smoke"
+          test -f "$smoke/usr/share/applications/zapfast.desktop"
+          "$smoke/usr/bin/zapfast" --version
+          helper_status=0
+          "$smoke/usr/bin/zapfast" --apply-update "$smoke/nonexistent.json" || helper_status=$?
+          test "$helper_status" -eq 2
           printf '%s\n' "$GITHUB_SHA" > dist/SOURCE_COMMIT
-      - name: Render an offline demo screenshot
-        shell: bash
-        env:
-          BASELINE: ${{ inputs.baseline }}
-          LIBGL_ALWAYS_SOFTWARE: '1'
-        run: |
-          scene=unified-inbox
-          if [[ "$BASELINE" == true ]]; then scene=accounts-closed; fi
-          timeout 90s xvfb-run -a target/release/zapfast --demo --demo-page "$scene" --demo-shot dist/demo.png --demo-size 1100x750
-          test -s dist/demo.png
+          (cd dist && sha256sum ./*.deb > SHA256SUMS)
       - uses: actions/upload-artifact@v7
         with:
           name: zapfast-linux-${{ github.sha }}
@@ -98,6 +86,5 @@ jobs:
             dist/*.deb
             dist/SHA256SUMS
             dist/SOURCE_COMMIT
-            dist/demo.png
           if-no-files-found: error
           retention-days: 14

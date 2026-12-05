@@ -1711,6 +1711,7 @@ mod tests {
     fn the_settings_search_finds_account_privacy_rows() {
         let mut app = super::super::tests::app();
         app.page = Page::Settings;
+        app.settings_account = Some(app.account().id.clone());
         app.settings_search = "profile photo".into();
         let ctx = egui::Context::default();
         app.attach(&ctx);
@@ -1734,6 +1735,7 @@ mod tests {
     fn receipts_and_typing_sit_in_settings_privacy() {
         let mut app = super::super::tests::app();
         app.page = Page::Settings;
+        app.settings_account = Some(app.account().id.clone());
         // The section headings are translated, so pin the interface language
         // rather than reading whatever this machine is set to.
         app.settings.interface_language = Some(crate::i18n::Locale::English);
@@ -1985,7 +1987,7 @@ mod tests {
                         .is_some_and(|(_, selected)| selected.len() >= 2),
                     matches!(app.dialog, Some(Dialog::Forward { .. })),
                     app.page == Page::Settings && tour.labels.contains_key("Русский"),
-                    app.settings_search == "privacy" && tour.labels.contains_key("Last seen"),
+                    app.settings_search == "privacy" && tour.labels.contains_key("App lock"),
                     app.settings.theme == ThemeChoice::Light,
                 ];
                 for (seen, check) in seen.iter_mut().zip(checks) {

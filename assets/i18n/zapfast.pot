@@ -3871,3 +3871,66 @@ msgstr ""
 #: src/a11y.rs:362
 msgid "not sent"
 msgstr ""
+
+msgid "Application"
+msgstr ""
+
+msgid "Back (Esc)"
+msgstr ""
+
+msgid "Closing the window keeps ZapFast in the Dock. Quit with Ctrl+Q."
+msgstr ""
+
+msgid "Show in the menu bar"
+msgstr ""
+
+msgid "No chats yet"
+msgstr ""
+
+msgid "Choose All to see every chat."
+msgstr ""
+
+msgid "Nothing archived"
+msgstr ""
+
+msgid "Archived chats appear here."
+msgstr ""
+
+msgid "No unread chats"
+msgstr ""
+
+msgid "No private chats"
+msgstr ""
+
+msgid "No channels"
+msgstr ""
+
+msgid "No groups"
+msgstr ""
+
+msgid "Loading your chats"
+msgstr ""
+
+msgid "Receiving history from your phone."
+msgstr ""
+
+msgid "Use New chat to message a contact or yourself."
+msgstr ""
+
+msgid "Voice message speed"
+msgstr ""
+
+msgid "Default ({speed})"
+msgstr ""
+
+msgid "Follow system"
+msgstr ""
+
+msgid "Light"
+msgstr ""
+
+msgid "Dark"
+msgstr ""
+
+msgid "Messages"
+msgstr ""

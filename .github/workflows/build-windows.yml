@@ -1,0 +1,70 @@
+name: Build Windows MSI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-windows-amd64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-amd64:
+    runs-on: windows-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the application with MSVC
+        shell: pwsh
+        run: |
+          if (-not (Select-String -Path src/updates.rs -SimpleMatch 'pub const ENABLED: bool = false;')) {
+            throw 'The upstream updater must be disabled for fork packages.'
+          }
+          # Ruby's environment can place Cygwin Perl ahead of native Perl.
+          # OpenSSL's MSVC configuration requires a Perl that uses Windows paths.
+          $nativePerl = Get-Command perl.exe -All -ErrorAction SilentlyContinue | Where-Object {
+            (& $_.Source -e 'print $^O') -eq 'MSWin32'
+          } | Select-Object -First 1
+          if ($null -eq $nativePerl) {
+            throw 'Native Windows Perl is required to build OpenSSL with MSVC.'
+          }
+          $env:Path = "$(Split-Path -Parent $nativePerl.Source);$env:Path"
+          perl -e 'die "Expected native Windows Perl" unless $^O eq "MSWin32";'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Let NMAKE supply its own macros for recursive OpenSSL builds.
+          Remove-Item Env:MAKE, Env:MAKEFLAGS, Env:MFLAGS -ErrorAction SilentlyContinue
+          cargo build --locked --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+      - name: Package the Windows MSI
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:Path += ";$env:USERPROFILE\.dotnet\tools"
+          wix extension add --global WixToolset.Util.wixext/5.0.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          New-Item -ItemType Directory -Force dist, dist/windows-input | Out-Null
+          Copy-Item target/release/zapfast.exe, README.md, LICENSE, THIRD-PARTY-NOTICES.md, packaging/windows/zapfast-installer.txt dist/windows-input/
+          $msi = "dist/zapfast-$version-windows-x64.msi"
+          ruby packaging/windows/msi.rb dist/windows-input $msi $version x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path $msi -PathType Leaf)) { throw 'MSI was not created.' }
+          "$env:GITHUB_SHA" | Set-Content dist/SOURCE_COMMIT
+          $hash = (Get-FileHash -Algorithm SHA256 $msi).Hash.ToLowerInvariant()
+          "$hash  $(Split-Path -Leaf $msi)" | Set-Content dist/SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zapfast-windows-x64-${{ github.sha }}
+          path: |
+            dist/*.msi
+            dist/SHA256SUMS
+            dist/SOURCE_COMMIT
+          if-no-files-found: error
+          retention-days: 14

@@ -98,6 +98,7 @@ type Draw = Box<dyn FnOnce(&mut egui::Ui, &mut App)>;
 enum Control {
     /// The control beside a titled row.
     Row(Draw),
+    Theme,
     /// A switch bound to a setting.
     Toggle(fn(&mut Settings) -> &mut bool),
     /// A switch bound to the active WhatsApp account.
@@ -190,6 +191,23 @@ impl Section {
         section(ui, &palette, &title.shown, |ui| {
             for (row, control) in entries {
                 match control {
+                    Control::Theme => {
+                        let locale = app.locale;
+                        let folder = crate::i18n::gettext(locale, "Open themes folder");
+                        let guide = crate::i18n::gettext(locale, "How to make a theme");
+                        let width = theme::soft_button_width(ui, &folder, true)
+                            + theme::soft_button_width(ui, &guide, true)
+                            + ui.spacing().item_spacing.x
+                            + 4.0;
+                        widgets::setting_row_with_width(
+                            ui,
+                            &palette,
+                            &row.title.shown,
+                            &row.description.shown,
+                            width.max(200.0),
+                            |ui| theme_picker(ui, app),
+                        );
+                    }
                     Control::Row(control) => widgets::setting_row(
                         ui,
                         &palette,
@@ -209,6 +227,84 @@ impl Section {
         });
         true
     }
+}
+
+/// Draws the preferences in a native child window, with its own account selection.
+pub(super) fn window(app: &mut App, ctx: &egui::Context) {
+    let Some(page) = app.settings_window.clone() else {
+        return;
+    };
+    let title = crate::i18n::gettext(app.locale, "Settings");
+    let id = egui::ViewportId::from_hash_of("zapfast-settings");
+    ctx.show_viewport_immediate(
+        id,
+        egui::ViewportBuilder::default()
+            .with_title(format!("ZapFast — {title}"))
+            .with_inner_size([736.0, 700.0])
+            .with_min_inner_size([440.0, 420.0]),
+        |ui, _| {
+            let viewport = ui.ctx().clone();
+            if viewport.input(|input| input.viewport().close_requested()) {
+                app.close_settings_window();
+                return;
+            }
+            let target = app.settings_account.clone();
+            let old_active = app.active;
+            if let Some(target) = &target {
+                if let Some(index) = app
+                    .accounts
+                    .iter()
+                    .position(|a| &a.id == target && a.is_linked())
+                {
+                    app.active = index;
+                } else {
+                    app.settings_account = None;
+                    app.settings_dialog = None;
+                }
+            }
+            let target = app.settings_account.clone();
+            let main_dialog = app.dialog.take();
+            app.dialog = app.settings_dialog.take();
+            let start = app.actions.len();
+            if viewport.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::F))
+            {
+                app.focus_settings_search = true;
+            }
+            if viewport
+                .input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+            {
+                app.actions.push(if app.dialog.is_some() {
+                    Action::CloseDialog
+                } else if page == Page::Wallpaper {
+                    Action::Open(Page::Settings)
+                } else if !app.settings_search.is_empty() {
+                    Action::SearchSettings(String::new())
+                } else {
+                    Action::Open(Page::Chats)
+                });
+            }
+            egui::CentralPanel::default()
+                .frame(Frame::new().fill(app.palette.window))
+                .show(ui, |ui| {
+                    if page == Page::Wallpaper {
+                        wallpaper_show(app, ui);
+                    } else {
+                        ui.push_id(target.as_ref().map(|id| id.as_str()), |ui| show(app, ui));
+                    }
+                });
+            super::dialogs::show(app, &viewport);
+            super::overlay::finish(&viewport);
+            app.settings_dialog = app.dialog.take();
+            app.dialog = main_dialog;
+            app.active = old_active;
+            let actions = app.actions.split_off(start);
+            app.actions.extend(
+                actions
+                    .into_iter()
+                    .map(|action| Action::SettingsWindowAction(target.clone(), Box::new(action))),
+            );
+        },
+    );
 }
 
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
@@ -260,7 +356,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                             20.0,
                             palette.secondary,
                             palette.text,
-                            "Back (Esc)",
+                            &crate::i18n::gettext(locale, "Back (Esc)"),
                         )
                         .clicked()
                         {
@@ -274,6 +370,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         );
                     });
                     ui.add_space(14.0);
+                    account_navigation(app, ui);
                     search(app, ui);
                     ui.add_space(6.0);
                     let filter = Filter::new(&app.settings_search);
@@ -334,11 +431,153 @@ fn search(app: &mut App, ui: &mut egui::Ui) {
     }
 }
 
+/// Settings targets wrap with the column, keeping each number below its name.
+fn account_navigation(app: &mut App, ui: &mut egui::Ui) {
+    use crate::i18n::gettext;
+
+    let locale = app.locale;
+    let palette = app.palette;
+    let current = app.settings_account.as_ref();
+    let application = if locale == Locale::PortuguesePortugal {
+        "Aplicação".into()
+    } else {
+        gettext(locale, "Application")
+    };
+    let gap = 8.0;
+    let available = ui.available_width();
+    let columns = ((available + gap) / 160.0).floor().clamp(1.0, 4.0);
+    let width = ((available + gap) / columns - gap).floor();
+
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(gap, gap);
+        if settings_target(
+            ui,
+            &palette,
+            width,
+            &application,
+            "",
+            current.is_none(),
+            |ui, icon| theme::paint_icon(ui, Icon::Settings, icon, 20.0, palette.accent),
+        ) {
+            app.actions.push(Action::SetSettingsAccount(None));
+        }
+        for account in app
+            .accounts
+            .iter_mut()
+            .filter(|account| account.is_linked())
+        {
+            let phone = account.phone().unwrap_or_default();
+            let mut name = account.display_label(locale);
+            if name == phone {
+                name = gettext(locale, "Account {id}").replace("{id}", account.id.as_str());
+            }
+            let me = account.me.clone().unwrap_or_default();
+            let picture = (!me.is_empty()).then(|| account.avatar(&me)).flatten();
+            let accent = super::unified_inbox::account_accent(account, &palette);
+            if settings_target(
+                ui,
+                &palette,
+                width,
+                &name,
+                &phone,
+                current == Some(&account.id),
+                |ui, icon| {
+                    widgets::paint_avatar(ui, &palette, icon, &name, &me, picture.as_deref());
+                    ui.painter()
+                        .circle_stroke(icon.center(), 14.5, Stroke::new(1.0, accent));
+                },
+            ) {
+                app.actions
+                    .push(Action::SetSettingsAccount(Some(account.id.clone())));
+            }
+        }
+        if settings_target(
+            ui,
+            &palette,
+            width,
+            &gettext(locale, "Add account"),
+            "",
+            false,
+            |ui, icon| theme::paint_icon(ui, Icon::Plus, icon, 18.0, palette.secondary),
+        ) {
+            app.actions.push(Action::AddAccount);
+        }
+    });
+    ui.add_space(8.0);
+}
+
+fn settings_target(
+    ui: &mut egui::Ui,
+    palette: &Palette,
+    width: f32,
+    title: &str,
+    subtitle: &str,
+    selected: bool,
+    paint_icon: impl FnOnce(&egui::Ui, Rect),
+) -> bool {
+    let (rect, response) = ui.allocate_exact_size(vec2(width, 48.0), Sense::click());
+    let label = if subtitle.is_empty() {
+        title.to_owned()
+    } else {
+        format!("{title}\n{subtitle}")
+    };
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, &label)
+    });
+    let fill = if selected {
+        palette.surface_active
+    } else if response.hovered() {
+        palette.surface_hover
+    } else {
+        palette.surface
+    };
+    ui.painter().rect(
+        rect,
+        theme::RADIUS,
+        fill,
+        Stroke::new(
+            1.0,
+            if selected {
+                palette.accent
+            } else {
+                palette.outline
+            },
+        ),
+        egui::StrokeKind::Inside,
+    );
+    theme::reveal_focus(&response);
+    theme::focus_outline(ui, response.id, rect, f32::from(theme::RADIUS));
+
+    let icon = Rect::from_center_size(pos2(rect.left() + 23.0, rect.center().y), Vec2::splat(28.0));
+    paint_icon(ui, icon);
+    let left = icon.right() + 8.0;
+    let text_width = (rect.right() - left - 8.0).max(0.0);
+    let title = widgets::line(ui, title, theme::medium(13.0), palette.text, text_width, 1);
+    let top = rect.center().y - if subtitle.is_empty() { 8.0 } else { 16.0 };
+    title.paint(ui, pos2(left, top), palette.text);
+    if !subtitle.is_empty() {
+        widgets::line(
+            ui,
+            subtitle,
+            theme::regular(11.0),
+            palette.secondary,
+            text_width,
+            1,
+        )
+        .paint(ui, pos2(left, top + 17.0), palette.secondary);
+    }
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(label)
+        .clicked()
+}
+
 /// Every settings section, in page order, with the rows this setup offers.
 fn sections(app: &App) -> Vec<Section> {
     let locale = app.locale;
     let palette = app.palette;
 
+    let mut account_appearance = Section::new(translated(locale, "Appearance"));
     let mut appearance = Section::new(translated(locale, "Appearance"));
     let status = app
         .custom_themes
@@ -350,7 +589,14 @@ fn sections(app: &App) -> Vec<Section> {
     } else {
         Text::default()
     };
-    appearance.row(translated(locale, "Theme"), detail, theme_picker);
+    appearance.entries.push((
+        Row {
+            title: translated(locale, "Theme"),
+            description: detail,
+            keywords: Vec::new(),
+        },
+        Control::Theme,
+    ));
     appearance.row(
         translated(locale, "Font"),
         translated(
@@ -359,7 +605,7 @@ fn sections(app: &App) -> Vec<Section> {
         ),
         font_picker,
     );
-    appearance.row(
+    account_appearance.row(
         translated(locale, "Wallpaper"),
         Text::default(),
         move |ui, app| {
@@ -373,6 +619,28 @@ fn sections(app: &App) -> Vec<Section> {
             }
         },
     );
+    let (accent, reset) = match locale {
+        Locale::PortugueseBrazil | Locale::PortuguesePortugal => {
+            ("Cor de destaque", "Usar cor automática")
+        }
+        _ => ("Accent color", "Use automatic color"),
+    };
+    account_appearance.row(accent, "", move |ui, app| {
+        let color = super::unified_inbox::account_accent(app.account(), &palette);
+        let mut rgb = [color.r(), color.g(), color.b()];
+        if ui.color_edit_button_srgb(&mut rgb).changed() {
+            let account = app.account_mut();
+            account.settings.accent_rgb = Some(rgb);
+            account.mark_settings_dirty();
+        }
+        if app.account().settings.accent_rgb.is_some()
+            && theme::soft_button(ui, &palette, None, reset, false).clicked()
+        {
+            let account = app.account_mut();
+            account.settings.accent_rgb = None;
+            account.mark_settings_dirty();
+        }
+    });
     appearance.row(
         translated(locale, "Zoom"),
         keyed(translated(
@@ -425,13 +693,14 @@ fn sections(app: &App) -> Vec<Section> {
         );
     }
 
+    let mut account_chats = Section::new(translated(locale, "Chats"));
     let mut chats = Section::new(translated(locale, "Chats"));
     chats.toggle(
         translated(locale, "Enter sends"),
         keyed(translated(locale, "When off, Ctrl+Enter sends.")),
         |settings| &mut settings.enter_sends,
     );
-    chats.account_toggle(
+    account_chats.account_toggle(
         translated(locale, "Download files automatically"),
         translated(
             locale,
@@ -439,7 +708,7 @@ fn sections(app: &App) -> Vec<Section> {
         ),
         |settings| &mut settings.auto_download,
     );
-    chats.account_toggle(
+    account_chats.account_toggle(
         translated(locale, "Fetch older history"),
         translated(
             locale,
@@ -514,8 +783,9 @@ fn sections(app: &App) -> Vec<Section> {
         },
     );
 
+    let mut account_notifications = Section::new(translated(locale, "Notifications"));
     let mut notifications = Section::new(translated(locale, "Notifications"));
-    notifications.account_toggle(
+    account_notifications.account_toggle(
         translated(locale, "Desktop notifications"),
         translated(
             locale,
@@ -523,7 +793,7 @@ fn sections(app: &App) -> Vec<Section> {
         ),
         |settings| &mut settings.notifications,
     );
-    if app.account().settings.notifications {
+    {
         let (title, description) = sound_text(locale, false);
         notifications.toggle(
             translated(locale, "Show message content in notifications"),
@@ -531,7 +801,7 @@ fn sections(app: &App) -> Vec<Section> {
             |settings| &mut settings.notification_content,
         );
         notifications.row(title, description, |ui, app| sound_control(ui, app, false));
-        notifications.row(
+        account_notifications.row(
             translated(locale, "Limit repeat notifications"),
             translated(
                 locale,
@@ -572,24 +842,25 @@ fn sections(app: &App) -> Vec<Section> {
         notifications.row(title, description, |ui, app| sound_control(ui, app, true));
     }
 
+    let mut account_privacy = Section::new(translated(locale, "Privacy"));
     let mut privacy = Section::new(translated(locale, "Privacy"));
     let receipts_note = if app.account_receipts_off {
         translated(locale, "Off for your account, so only groups get them.")
     } else {
         translated(locale, "Let people see when you read their messages.")
     };
-    privacy.account_toggle(
+    account_privacy.account_toggle(
         translated(locale, "Send read receipts"),
         receipts_note,
         |settings| &mut settings.send_read_receipts,
     );
-    privacy.account_toggle(
+    account_privacy.account_toggle(
         translated(locale, "Show when you are typing"),
         "",
         |settings| &mut settings.send_typing,
     );
     app_lock_rows(app, &mut privacy);
-    privacy.row(
+    account_privacy.row(
         translated(locale, "Blocked contacts"),
         "",
         move |ui, app| {
@@ -628,7 +899,7 @@ fn sections(app: &App) -> Vec<Section> {
         None
     };
     if let Some(note) = note {
-        privacy.block(Vec::new(), move |ui, _app| {
+        account_privacy.block(Vec::new(), move |ui, _app| {
             widgets::rich_text(ui, &note, theme::regular(12.5), palette.secondary);
             ui.add_space(10.0);
         });
@@ -660,7 +931,7 @@ fn sections(app: &App) -> Vec<Section> {
                 source: join(&description.source, &note.source).into(),
             };
         }
-        privacy.row(title, description, move |ui, app| {
+        account_privacy.row(title, description, move |ui, app| {
             ui.add_enabled_ui(editable, |ui| privacy_control(ui, app, kind));
         });
     }
@@ -709,22 +980,24 @@ fn sections(app: &App) -> Vec<Section> {
             },
         );
     }
-    system.toggle(
-        translated(locale, "Check for updates"),
-        translated(
-            locale,
-            "Asks GitHub once a day, sending only the ZapFast version.",
-        ),
-        |settings| &mut settings.check_for_updates,
-    );
-    system.toggle(
-        translated(locale, "Download updates automatically"),
-        translated(
-            locale,
-            "You still choose when to restart. Package managers and Flatpak update ZapFast themselves.",
-        ),
-        |settings| &mut settings.download_updates_automatically,
-    );
+    if crate::updates::ENABLED {
+        system.toggle(
+            translated(locale, "Check for updates"),
+            translated(
+                locale,
+                "Asks GitHub once a day, sending only the ZapFast version.",
+            ),
+            |settings| &mut settings.check_for_updates,
+        );
+        system.toggle(
+            translated(locale, "Download updates automatically"),
+            translated(
+                locale,
+                "You still choose when to restart. Package managers and Flatpak update ZapFast themselves.",
+            ),
+            |settings| &mut settings.download_updates_automatically,
+        );
+    }
     let environment = app
         .settings
         .proxy
@@ -800,17 +1073,17 @@ fn sections(app: &App) -> Vec<Section> {
             },
             translated(locale, "Change profile picture"),
             translated(locale, "Unlink this computer"),
-            translated(locale, "Add account"),
             translated(locale, "Remove this account"),
         ],
         |ui, app| account(app, ui),
     );
 
+    let mut account_files = Section::new(translated(locale, "Files"));
     let mut files = Section::new(translated(locale, "Files"));
     // The account on screen: each number keeps its own archive and media.
     let state = app.account().dirs.state.clone();
     let open_folder = crate::i18n::gettext(locale, "Open folder");
-    files.row(
+    account_files.row(
         translated(locale, "Message archive"),
         app.account().dirs.archive_db().display().to_string(),
         {
@@ -863,7 +1136,7 @@ fn sections(app: &App) -> Vec<Section> {
             }
         },
     );
-    files.block(
+    account_files.block(
         vec![
             translated(locale, "Storage used"),
             translated(locale, "Media cache"),
@@ -904,16 +1177,26 @@ fn sections(app: &App) -> Vec<Section> {
         |ui, app| about(app, ui),
     );
 
-    vec![
-        appearance,
-        chats,
-        notifications,
-        privacy,
-        system,
-        account_section,
-        files,
-        about_section,
-    ]
+    if app.settings_account.as_ref() == Some(&app.account().id) {
+        vec![
+            account_section,
+            account_appearance,
+            account_chats,
+            account_notifications,
+            account_privacy,
+            account_files,
+        ]
+    } else {
+        vec![
+            appearance,
+            chats,
+            notifications,
+            privacy,
+            system,
+            files,
+            about_section,
+        ]
+    }
 }
 
 /// The app lock: a password, how long ZapFast may go unused, and the form
@@ -1095,12 +1378,10 @@ fn keyed(text: Text) -> Text {
 fn theme_picker(ui: &mut egui::Ui, app: &mut App) {
     let palette = app.palette;
     ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
-        let selected = app
-            .settings
-            .custom_theme
-            .as_deref()
-            .map(fastframe_theme::display_name)
-            .unwrap_or_else(|| app.settings.theme.label());
+        let selected = app.settings.custom_theme.as_deref().map_or_else(
+            || crate::i18n::gettext(app.locale, app.settings.theme.label()),
+            |custom| Cow::Borrowed(fastframe_theme::display_name(custom)),
+        );
         let response = egui::ComboBox::from_id_salt("appearance_theme")
             .selected_text(" ")
             .width(200.0_f32.min(ui.available_width()))
@@ -1110,7 +1391,7 @@ fn theme_picker(ui: &mut egui::Ui, app: &mut App) {
                     if theme_option(
                         ui,
                         &palette,
-                        choice.label(),
+                        &crate::i18n::gettext(app.locale, choice.label()),
                         app.settings.custom_theme.is_none() && app.settings.theme == choice,
                     ) {
                         app.actions.push(Action::SetTheme(choice));
@@ -1135,7 +1416,7 @@ fn theme_picker(ui: &mut egui::Ui, app: &mut App) {
         let rect = response.response.rect;
         let text = widgets::line(
             ui,
-            selected,
+            &selected,
             theme::regular(14.0),
             palette.text,
             rect.width() - 36.0,
@@ -1152,31 +1433,36 @@ fn theme_picker(ui: &mut egui::Ui, app: &mut App) {
                 ui.is_enabled(),
                 crate::i18n::gettext(app.locale, "Theme"),
             );
-            info.current_text_value = Some(selected.to_owned());
+            info.current_text_value = Some(selected.to_string());
             info
         });
-        if theme::soft_button(
-            ui,
-            &palette,
-            Some(Icon::ExternalLink),
-            &crate::i18n::gettext(app.locale, "Open themes folder"),
-            false,
-        )
-        .clicked()
-        {
-            app.actions.push(Action::OpenThemesFolder);
-        }
-        if theme::soft_button(
-            ui,
-            &palette,
-            Some(Icon::ExternalLink),
-            &crate::i18n::gettext(app.locale, "How to make a theme"),
-            false,
-        )
-        .clicked()
-        {
-            app.actions.push(Action::OpenUrl(THEMES_GUIDE.to_owned()));
-        }
+        ui.with_layout(
+            Layout::right_to_left(Align::Center).with_main_wrap(true),
+            |ui| {
+                if theme::soft_button(
+                    ui,
+                    &palette,
+                    Some(Icon::ExternalLink),
+                    &crate::i18n::gettext(app.locale, "Open themes folder"),
+                    false,
+                )
+                .clicked()
+                {
+                    app.actions.push(Action::OpenThemesFolder);
+                }
+                if theme::soft_button(
+                    ui,
+                    &palette,
+                    Some(Icon::ExternalLink),
+                    &crate::i18n::gettext(app.locale, "How to make a theme"),
+                    false,
+                )
+                .clicked()
+                {
+                    app.actions.push(Action::OpenUrl(THEMES_GUIDE.to_owned()));
+                }
+            },
+        );
     });
 }
 
@@ -1641,6 +1927,15 @@ fn account(app: &mut App, ui: &mut egui::Ui) {
     let draft_id = ui.scope_id().with("profile_draft");
     let mut draft: Option<(String, String)> = ui.data_mut(|data| data.get_temp(draft_id));
     let mut submitted = false;
+    let remove = crate::i18n::gettext(
+        app.locale,
+        if app.has_several_accounts() {
+            "Remove this account"
+        } else {
+            "Unlink this computer"
+        },
+    );
+    let removal_width = theme::soft_button_width(ui, &remove, true);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 14.0;
         let picture = app.avatar_full(&me).or_else(|| app.avatar(&me));
@@ -1661,7 +1956,7 @@ fn account(app: &mut App, ui: &mut egui::Ui) {
             app.actions.push(Action::PickProfilePicture);
         }
         ui.vertical(|ui| {
-            ui.set_width((ui.available_width() - 380.0).max(160.0));
+            ui.set_width((ui.available_width() - removal_width - 14.0).max(80.0));
             if let Some((draft_name, draft_about)) = &mut draft {
                 submitted |= profile_field(
                     ui,
@@ -1733,17 +2028,6 @@ fn account(app: &mut App, ui: &mut egui::Ui) {
             .clicked()
             {
                 app.actions.push(Action::ShowDialog(Dialog::ConfirmUnlink));
-            }
-            if theme::soft_button(
-                ui,
-                &palette,
-                Some(Icon::Plus),
-                &crate::i18n::gettext(app.locale, "Add account"),
-                false,
-            )
-            .clicked()
-            {
-                app.actions.push(Action::AddAccount);
             }
         });
     });

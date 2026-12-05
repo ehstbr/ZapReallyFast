@@ -180,7 +180,13 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
     drop_shortcut_text(ctx);
     // Escape cancels the topmost state. Menus handle Escape themselves.
     let menu_open = egui::Popup::is_any_open(ctx);
-    let search_focused = ctx.memory(|memory| memory.has_focus(egui::Id::unique("chat-search")));
+    let unified_inbox = app.unified_inbox_visible();
+    let search_id = if unified_inbox {
+        "unified-chat-search"
+    } else {
+        "chat-search"
+    };
+    let search_focused = ctx.memory(|memory| memory.has_focus(egui::Id::unique(search_id)));
     if app.chat_view()
         && app.selection.as_ref().is_some_and(|(chat, selected)| {
             app.open_chat.as_ref() == Some(chat) && !selected.is_empty()
@@ -342,7 +348,12 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             actions.push(Action::CloseChat);
         } else if app.page == Page::Settings || app.page == Page::Calls {
             actions.push(Action::Open(Page::Chats));
-        } else if search_focused || !app.search.is_empty() {
+        } else if unified_inbox && (search_focused || !app.unified_search.is_empty()) {
+            app.unified_search.clear();
+            if app.open_chat.is_some() {
+                actions.push(Action::FocusComposer);
+            }
+        } else if !unified_inbox && (search_focused || !app.search.is_empty()) {
             if !app.search.is_empty() {
                 actions.push(Action::Search(String::new()));
             }
@@ -409,26 +420,46 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
         // is: a chat without a message field then hands its focus to the
         // message list rather than to nothing.
         ctx.data_mut(|data| data.insert_temp(crate::theme::keyboard_focus_id(), true));
-        let visible = app.visible_chats();
-        if !visible.is_empty() {
-            let current = app
-                .open_chat
-                .as_ref()
-                .and_then(|open| visible.iter().position(|chat| chat.id == *open));
-            let next = number.unwrap_or_else(|| match current {
-                Some(index) => (index as i64 + step).rem_euclid(visible.len() as i64) as usize,
-                None => 0,
-            });
-            if let Some(next) = visible.get(next).map(|chat| chat.id.clone()) {
-                if number.is_some() {
-                    app.search_selected = None;
+        if unified_inbox {
+            let rows =
+                crate::unified_inbox::rows(&app.accounts, app.unified_filter, &app.unified_search);
+            if !rows.is_empty() {
+                let current = rows.iter().position(|row| {
+                    row.account == app.account().id && app.open_chat.as_ref() == Some(&row.chat)
+                });
+                let next = number.unwrap_or_else(|| match current {
+                    Some(index) => (index as i64 + step).rem_euclid(rows.len() as i64) as usize,
+                    None => 0,
+                });
+                if let Some(row) = rows.get(next) {
+                    actions.push(Action::OpenUnifiedChat {
+                        account: row.account.clone(),
+                        chat: row.chat.clone(),
+                    });
                 }
-                // Stepping through the Unread list must not shift it underfoot.
-                if app.search.trim().is_empty() && !app.show_archived {
-                    actions.push(Action::KeepUnread(next.clone()));
+            }
+        } else {
+            let visible = app.visible_chats();
+            if !visible.is_empty() {
+                let current = app
+                    .open_chat
+                    .as_ref()
+                    .and_then(|open| visible.iter().position(|chat| chat.id == *open));
+                let next = number.unwrap_or_else(|| match current {
+                    Some(index) => (index as i64 + step).rem_euclid(visible.len() as i64) as usize,
+                    None => 0,
+                });
+                if let Some(next) = visible.get(next).map(|chat| chat.id.clone()) {
+                    if number.is_some() {
+                        app.search_selected = None;
+                    }
+                    // Stepping through the Unread list must not shift it underfoot.
+                    if app.search.trim().is_empty() && !app.show_archived {
+                        actions.push(Action::KeepUnread(next.clone()));
+                    }
+                    app.scroll_chat_into_view = Some(next.clone());
+                    actions.push(Action::OpenChat(next));
                 }
-                app.scroll_chat_into_view = Some(next.clone());
-                actions.push(Action::OpenChat(next));
             }
         }
     }
@@ -2306,6 +2337,38 @@ mod tests {
                 assert_eq!(app.scroll_chat_into_view.as_ref(), Some(expected));
             }
         }
+    }
+
+    #[test]
+    fn unified_inbox_shortcuts_distinguish_the_same_chat_on_two_accounts() {
+        let (_root, mut app, ids) = app_with_chats(1);
+        app.link = crate::backend::LinkStatus::Connected;
+        let second_id = crate::model::AccountId::parse("2").unwrap();
+        let (mut second, _) = crate::account::Account::detached(
+            &app.dirs,
+            second_id.clone(),
+            crate::settings::AccountSettings::default(),
+        )
+        .unwrap();
+        second.link = crate::backend::LinkStatus::Connected;
+        let mut chat = app.chats[0].clone();
+        chat.last_activity -= 1;
+        second.chats.push(chat);
+        app.accounts.push(second);
+        app.settings.unified_inbox = true;
+        app.open_chat = Some(ids[0].clone());
+        assert!(app.unified_inbox_visible());
+
+        let ctx = egui::Context::default();
+        let expected = Action::OpenUnifiedChat {
+            account: second_id,
+            chat: ids[0].clone(),
+        };
+        assert!(!press(&mut app, &ctx, Key::ArrowDown, Modifiers::ALT));
+        assert_eq!(app.actions, [expected.clone()]);
+        app.actions.clear();
+        assert!(!press(&mut app, &ctx, Key::Num2, Modifiers::COMMAND));
+        assert_eq!(app.actions, [expected]);
     }
 
     #[test]

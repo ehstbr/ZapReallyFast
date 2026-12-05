@@ -20,7 +20,7 @@
 //! | 31.8 - 36.2 | Katherine Johnson's info: disappearing messages set to 7 days  |
 //! | 36.8 - 40.0 | The chat menu: Block contact, confirmed                        |
 //! | 40.6 - 44.0 | The chat menu: Export chat, with attachments, then Cancel      |
-//! | 45.0 - 48.0 | The account switcher: the second account's notifications muted |
+//! | 45.0 - 48.0 | The account strip: the second account's notifications muted |
 
 use super::{Cue, Gesture, Target, session};
 use crate::{
@@ -239,12 +239,11 @@ pub(super) fn script() -> Vec<Cue> {
     add(43.6, Move(Label("Cancel")));
     add(44.0, Click(left));
 
-    // Mute one account from the switcher.
-    add(44.6, Move(Button("Switch account")));
-    add(45.0, Click(left));
-    add(45.8, Move(Button("Mute notifications")));
+    // Mute the second account directly from its avatar.
+    add(44.6, Move(Stop(crate::ui::focus::Stop::OtherAccount(1))));
+    add(45.0, Click(egui::PointerButton::Secondary));
+    add(45.8, Move(Label("Mute notifications")));
     add(46.2, Click(left));
-    add(47.6, esc("Esc · Close"));
 
     for (start, text) in [
         (1.2, "Have you seen https://spotifast.rocks yet?"),

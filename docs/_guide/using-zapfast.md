@@ -710,6 +710,18 @@ the clipboard is only available while the window is open.
 
 ## Chats
 
+The account strip above the chat list shows a button for each linked account
+and an add-account button. With two or more linked numbers, its first icon
+opens **All accounts**. Opening a conversation keeps that view selected, and
+the conversation header identifies the sending number. The strip stays
+available in Calls and Settings.
+
+**Settings** opens in a separate window. Choose **Application** for shared
+preferences or select an account for its profile, privacy, notifications,
+and accent color. The main window keeps its current account and conversation.
+Account cards show the avatar, name and number, and wrap to fit the window.
+The account accent also appears on that number's badges in the unified inbox.
+
 Someone without a saved contact or profile name shows as their phone number. In
 a group that hides numbers, WhatsApp sends only a masked one such as
 `+233∙∙∙∙∙∙42`, and ZapFast shows that until WhatsApp reveals the whole number.
@@ -1004,6 +1016,16 @@ show their badge, hovering names a chat, clicking opens it, and `Ctrl+B` or
 the button under **Calls** brings the full list back.
 In a short window, scroll the rail to reach its lower buttons. Tab and
 Shift+Tab bring the focused button into view, too.
+
+With at least two linked accounts, choose **All accounts** from the account
+switcher at the bottom of the rail to see the combined chat list. The switcher
+shows the inbox icon while you open chats from this list. The account avatar
+and its colored outline appear in both the list and the conversation header.
+Right-click a chat to open the menu for the account that owns it. Pick a
+number from the account switcher to see its own inbox. Switching numbers while
+viewing Calls or Starred keeps that list open and loads the selected account's
+history or starred messages. Choosing **All accounts** on either list combines
+its items across accounts.
 
 ## Notifications and the tray
 

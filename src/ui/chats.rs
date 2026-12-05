@@ -70,6 +70,9 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
 /// disabled list (beneath a narrow window's sliding chat) leaves the keys
 /// to the view coming in.
 fn search_keyboard(app: &mut App, ui: &egui::Ui) {
+    if app.unified_inbox_visible() {
+        return;
+    }
     let field = egui::Id::unique("chat-search");
     if !ui.is_enabled()
         || app.search.trim().is_empty()
@@ -287,6 +290,7 @@ fn new_call_header(app: &mut App, ui: &mut egui::Ui, title: f32, buttons: f32) {
 fn search_and_filters(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let width = ui.available_width();
+    super::unified_inbox::scope_bar(app, ui);
     if app.page == Page::Calls {
         let hint = crate::i18n::gettext(app.locale, "Search name or number");
         let (id, mut text) = if app.new_call {
@@ -313,6 +317,10 @@ fn search_and_filters(app: &mut App, ui: &mut egui::Ui) {
             app.calls_search = text;
             super::calls::filter_chips(app, ui);
         }
+        return;
+    }
+    if app.unified_inbox_visible() {
+        super::unified_inbox::search_and_filters(app, ui);
         return;
     }
     let mut text = app.search.clone();
@@ -694,7 +702,29 @@ pub(crate) fn list_row_id(chat: &str, id: &str) -> egui::Id {
 /// star first, each row naming the chat, the moment, and the message.
 fn starred_list(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
-    if app.starred.is_empty() {
+    let global = app.global_inbox_selected();
+    let active = app.active;
+    let mut entries: Vec<_> = app
+        .accounts
+        .iter()
+        .enumerate()
+        .filter(|(index, account)| {
+            if global {
+                account.is_linked()
+            } else {
+                *index == active
+            }
+        })
+        .flat_map(|(index, account)| account.starred.iter().map(move |entry| (index, entry)))
+        .collect();
+    if global {
+        entries.sort_by_key(|(_, entry)| std::cmp::Reverse(entry.starred_at));
+    }
+    let entries: Vec<_> = entries
+        .into_iter()
+        .map(|(index, entry)| (index, entry.message.clone()))
+        .collect();
+    if entries.is_empty() {
         widgets::empty_state(
             ui,
             &palette,
@@ -714,22 +744,23 @@ fn starred_list(app: &mut App, ui: &mut egui::Ui) {
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            for entry in &app.starred {
-                if app
-                    .chat(&entry.message.chat)
-                    .is_some_and(|chat| chat.locked)
-                {
+            for (index, message) in &entries {
+                app.active = *index;
+                if app.chat(&message.chat).is_some_and(|chat| chat.locked) {
                     continue;
                 }
-                starred_row(
-                    app,
-                    ui,
-                    &palette,
-                    &entry.message,
-                    conversation::Marks { starred: true },
-                    &mut actions,
-                );
+                let mut row_actions = Vec::new();
+                starred_row(app, ui, &palette, message, global, &mut row_actions);
+                if global {
+                    let account = app.account().id.clone();
+                    actions.extend(row_actions.into_iter().map(|action| {
+                        Action::AccountListAction(account.clone(), Box::new(action))
+                    }));
+                } else {
+                    actions.extend(row_actions);
+                }
             }
+            app.active = active;
         });
     app.actions.append(&mut actions);
 }
@@ -742,9 +773,10 @@ fn starred_row(
     ui: &mut egui::Ui,
     palette: &Palette,
     message: &Message,
-    marks: conversation::Marks,
+    global: bool,
     actions: &mut Vec<Action>,
 ) {
+    let marks = conversation::Marks { starred: true };
     let width = ui.available_width();
     let clock = widgets::line(
         ui,
@@ -770,6 +802,11 @@ fn starred_row(
     );
     let bubble_height = body.size().y + 12.0;
     let row_id = list_row_id(&message.chat, &message.id);
+    let row_id = if global {
+        row_id.with(app.account().id.as_str())
+    } else {
+        row_id
+    };
     let (rect, _) =
         ui.allocate_exact_size(vec2(width, 26.0 + bubble_height + 10.0), Sense::hover());
     let response = ui.interact(rect, row_id, Sense::click());
@@ -777,7 +814,12 @@ fn starred_row(
     // The chat's own title, as the chat list writes it: a group without a
     // subject is named after its members, never "Unknown".
     let name = app.chat_title_of(&message.chat);
-    let label = format!("{name}, {words}");
+    let title = if global {
+        format!("{name} · {}", app.account().display_label(app.locale))
+    } else {
+        name.clone()
+    };
+    let label = format!("{title}, {words}");
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), &label));
     if !ui.is_rect_visible(rect) {
         return;
@@ -790,7 +832,7 @@ fn starred_row(
     let when = crate::util::moment_stamp(app.locale, message.timestamp);
     let name_line = widgets::line(
         ui,
-        &name,
+        &title,
         theme::medium(14.0),
         palette.text,
         width - 140.0,
@@ -929,15 +971,17 @@ fn list(app: &mut App, ui: &mut egui::Ui) {
         starred_list(app, ui);
         return;
     }
+    if app.unified_inbox_visible() {
+        super::unified_inbox::list(app, ui, false);
+        return;
+    }
     if !app.search.trim().is_empty() {
         results(app, ui);
         return;
     }
     let chats: Vec<Chat> = app.visible_chats().into_iter().cloned().collect();
     if chats.is_empty() {
-        // The favorites title is translated, so it is bound here: the tuple
-        // below borrows it for this frame, and every other arm stays a literal.
-        let favorites_title;
+        use crate::i18n::gettext;
         let (title, body) = if app.show_archived {
             ("Nothing archived", "Archived chats appear here.")
         } else if app.chat_filter != ChatFilter::All {
@@ -945,10 +989,7 @@ fn list(app: &mut App, ui: &mut egui::Ui) {
                 ChatFilter::Unread => "No unread chats",
                 ChatFilter::Private => "No private chats",
                 ChatFilter::Channels => "No channels",
-                ChatFilter::Favorites => {
-                    favorites_title = crate::i18n::gettext(app.locale, "No favorites yet");
-                    favorites_title.as_ref()
-                }
+                ChatFilter::Favorites => "No favorites yet",
                 _ => "No groups",
             };
             (title, "Choose All to see every chat.")
@@ -960,7 +1001,13 @@ fn list(app: &mut App, ui: &mut egui::Ui) {
                 "Use New chat to message a contact or yourself.",
             )
         };
-        widgets::empty_state(ui, &palette, Icon::MessageCircle, title, body);
+        widgets::empty_state(
+            ui,
+            &palette,
+            Icon::MessageCircle,
+            &gettext(app.locale, title),
+            &gettext(app.locale, body),
+        );
         return;
     }
     // Rows touch: one clickable surface from top to bottom, no gaps or rules.
@@ -1764,7 +1811,17 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
     if response.clicked() {
         app.actions.push(Action::OpenChat(chat.id.clone()));
     }
-    let menu_palette = palette;
+    show_row_menu(app, ui, chat, &response);
+    response
+}
+
+pub(super) fn show_row_menu(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    chat: &Chat,
+    response: &egui::Response,
+) {
+    let menu_palette = app.palette;
     // Every row is measured in the reader's language, so the menu is as wide
     // as its longest label there. Labels measured in English cut a longer
     // translation short (#1162).
@@ -1810,7 +1867,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
         ) + 24.0,
     )
     .max(190.0);
-    let popup = egui::Popup::context_menu(&response)
+    let popup = egui::Popup::context_menu(response)
         .width(menu_width)
         .frame(widgets::menu_frame(&menu_palette));
     #[cfg(any(test, feature = "demo"))]
@@ -1823,7 +1880,6 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
         popup
     };
     popup.show(|ui| context_menu(app, ui, chat, &menu_palette));
-    response
 }
 
 /// The widest a chat row's full-message tooltip grows before it wraps.
@@ -1899,6 +1955,10 @@ pub fn compact_width(_ctx: &egui::Context) -> f32 {
 /// would show right now, under the same filter, search, archive, and
 /// locked-folder state.
 pub(super) fn compact_list(app: &mut App, ui: &mut egui::Ui) {
+    if app.unified_inbox_visible() {
+        super::unified_inbox::list(app, ui, true);
+        return;
+    }
     // The copies a narrow window's slide draws show the real column's
     // offset, and leave its requests and carried scroll to it.
     let copy = ui
@@ -2391,9 +2451,9 @@ fn mute_menu(app: &mut App, ui: &mut egui::Ui, palette: &Palette, chat: &Chat, n
 fn voice_speed_menu(app: &mut App, ui: &mut egui::Ui, palette: &Palette, chat: &Chat) {
     let options: Vec<(Option<f32>, String)> = std::iter::once((
         None,
-        format!(
-            "Default ({})",
-            crate::audio::speed_label(app.settings.voice_speed)
+        crate::i18n::gettext(app.locale, "Default ({speed})").replace(
+            "{speed}",
+            &crate::audio::speed_label(app.settings.voice_speed),
         ),
     ))
     .chain(
