@@ -1,24 +1,17 @@
-name: ZapFast - Linux Build
-# Deliberately manual, without publication, secrets, or upstream release jobs.
+name: Build desktop packages
+
 on:
   workflow_dispatch:
     inputs:
-      baseline:
-        description: Build unmodified upstream demo (no unified feature tests)
-        type: boolean
-        default: false
-      package_candidate:
-        description: Build replacement DEB (only after fork updater safeguards and tests)
-        type: boolean
-        default: false
       full_tests:
-        description: Also run all library tests with demo enabled
+        description: Run the full Linux library test suite
         type: boolean
-        default: false
+        default: true
+
 permissions:
   contents: read
 concurrency:
-  group: unified-preview-${{ github.ref }}
+  group: desktop-packages-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   linux-amd64:
@@ -35,9 +28,7 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             ca-certificates curl git build-essential pkg-config fonts-dejavu-core \
             libxkbcommon-dev libwayland-dev libgl1-mesa-dev libasound2-dev \
-            libpipewire-0.3-dev clang libclang-dev cmake perl \
-            xvfb xauth libgl1-mesa-dri libegl1 libxkbcommon-x11-0 \
-            libx11-xcb1 libxcursor1 libxi6 libxrandr2
+            libpipewire-0.3-dev clang libclang-dev cmake perl
       - uses: actions/checkout@v7
       - name: Install pinned Rust toolchain
         run: |
@@ -51,33 +42,14 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git rev-parse HEAD
           df -h
-      - name: Formatting report (advisory on preview)
-        continue-on-error: true
+      - name: Formatting report
         run: cargo fmt --all --check
       - name: Unified inbox focused tests
-        if: ${{ !inputs.baseline }}
         run: cargo test --locked --lib --features demo unified_inbox -- --nocapture
       - name: Full library test suite
         if: ${{ inputs.full_tests }}
         run: cargo test --locked --lib --features demo
-      - name: Build optimized offline demo
-        run: cargo build --locked --release --features demo
-      - name: Record source revision
-        run: |
-          mkdir -p dist
-          printf '%s\n' "$GITHUB_SHA" > dist/SOURCE_COMMIT
-      - name: Render an offline demo screenshot
-        shell: bash
-        env:
-          BASELINE: ${{ inputs.baseline }}
-          LIBGL_ALWAYS_SOFTWARE: '1'
-        run: |
-          scene=unified-inbox
-          if [[ "$BASELINE" == true ]]; then scene=accounts-closed; fi
-          timeout 90s xvfb-run -a target/release/zapfast --demo --demo-page "$scene" --demo-shot dist/demo.png --demo-size 1100x750
-          test -s dist/demo.png
-      - name: Build normal replacement candidate
-        if: ${{ inputs.package_candidate && !inputs.baseline }}
+      - name: Build and verify the Debian package
         shell: bash
         run: |
           set -euo pipefail
@@ -104,6 +76,7 @@ jobs:
           helper_status=0
           "$smoke/usr/bin/zapfast" --apply-update "$smoke/nonexistent.json" || helper_status=$?
           test "$helper_status" -eq 2
+          printf '%s\n' "$GITHUB_SHA" > dist/SOURCE_COMMIT
           (cd dist && sha256sum ./*.deb > SHA256SUMS)
       - uses: actions/upload-artifact@v7
         with:
@@ -112,6 +85,90 @@ jobs:
             dist/*.deb
             dist/SHA256SUMS
             dist/SOURCE_COMMIT
-            dist/demo.png
+          if-no-files-found: error
+          retention-days: 14
+
+  windows-amd64:
+    runs-on: windows-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+      - name: Build the application and MSI
+        shell: pwsh
+        run: |
+          if (-not (Select-String -Path src/updates.rs -SimpleMatch 'pub const ENABLED: bool = false;')) {
+            throw 'The upstream updater must be disabled for fork packages.'
+          }
+          cargo build --locked --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet tool install --global wix --version 5.0.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:Path += ";$env:USERPROFILE\.dotnet\tools"
+          wix extension add --global WixToolset.Util.wixext/5.0.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          New-Item -ItemType Directory -Force dist, dist/windows-input | Out-Null
+          Copy-Item target/release/zapfast.exe, README.md, LICENSE, THIRD-PARTY-NOTICES.md, packaging/windows/zapfast-installer.txt dist/windows-input/
+          $msi = "dist/zapfast-$version-windows-x64.msi"
+          ruby packaging/windows/msi.rb dist/windows-input $msi $version x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path $msi -PathType Leaf)) { throw 'MSI was not created.' }
+          "$env:GITHUB_SHA" | Set-Content dist/SOURCE_COMMIT
+          $hash = (Get-FileHash -Algorithm SHA256 $msi).Hash.ToLowerInvariant()
+          "$hash  $(Split-Path -Leaf $msi)" | Set-Content dist/SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zapfast-windows-x64-${{ github.sha }}
+          path: |
+            dist/*.msi
+            dist/SHA256SUMS
+            dist/SOURCE_COMMIT
+          if-no-files-found: error
+          retention-days: 14
+
+  macos-universal:
+    runs-on: macos-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+      - name: Build and verify the macOS preview DMG
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fx 'pub const ENABLED: bool = false;' src/updates.rs
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --locked --release --target aarch64-apple-darwin
+          cargo build --locked --release --target x86_64-apple-darwin
+
+          mkdir -p dist
+          payload=$(mktemp -d)
+          trap 'rm -rf "$payload"' EXIT
+          lipo -create target/aarch64-apple-darwin/release/zapfast \
+            target/x86_64-apple-darwin/release/zapfast -output "$payload/zapfast"
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          app="$payload/input/ZapFast.app"
+          bash packaging/macos/bundle.sh "$payload/zapfast" "$app" "$version"
+          lipo "$app/Contents/MacOS/zapfast" -verify_arch x86_64 arm64
+          codesign --verify --strict --deep "$app"
+          cp README.md LICENSE THIRD-PARTY-NOTICES.md "$payload/input/"
+          dmg="zapfast-$version-macos-universal-preview.dmg"
+          ruby packaging/macos/dmg.rb "$payload/input" "$dmg"
+          mv "$dmg" dist/
+          printf '%s\n' "$GITHUB_SHA" > dist/SOURCE_COMMIT
+          (cd dist && shasum -a 256 "$dmg" > SHA256SUMS)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zapfast-macos-universal-${{ github.sha }}
+          path: |
+            dist/*.dmg
+            dist/SHA256SUMS
+            dist/SOURCE_COMMIT
           if-no-files-found: error
           retention-days: 14
