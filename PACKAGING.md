@@ -26,12 +26,14 @@ every configured input and recipe asset under `dist/`, then run
 `native-packages build --version 1.2.3 --target linux-amd64 --target linux-arm64`. Outputs go to
 `dist/packages/1.2.3`; use `--output` for a fresh destination when rebuilding.
 
-The fork's [manual desktop build](.github/workflows/unified-preview.yml)
-uploads a Debian amd64 package, a Windows x64 MSI, and a universal macOS DMG
-as separate GitHub Actions artifacts. Each includes SHA-256 checksums and the
+The fork provides separate manual GitHub Actions builds for
+[Linux Debian amd64](.github/workflows/unified-preview.yml),
+[Windows x64 MSI](.github/workflows/build-windows.yml), and
+[universal macOS DMG](.github/workflows/build-macos.yml).
+Each build uploads its own artifact. Each includes SHA-256 checksums and the
 source commit. The MSI is unsigned and the DMG uses an ad-hoc signature
 without notarization. These builds use the current ZapFast package identity.
-The workflow does not publish GitHub Releases or downstream packages.
+The workflows upload artifacts to Actions for manual distribution.
 
 The tag-based release workflow and the publishing commands below describe
 the upstream packaging setup. The fork keeps the recipes for local use.
