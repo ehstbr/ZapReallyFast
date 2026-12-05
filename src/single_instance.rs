@@ -276,7 +276,7 @@ mod tests {
         assert!(matches!(outcome, Outcome::Outdated));
         let seen = seen.lock().unwrap();
         assert_eq!(seen.last().map(String::as_str), Some("zapreallyfast:show"));
-        assert!(seen.iter().any(|line| line == &format!("{PREFIX}{INVITE}")));
+        assert!(seen.iter().any(|line| line == &format!("{NAME}:{INVITE}")));
         drop(lock);
     }
 
