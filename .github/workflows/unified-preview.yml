@@ -3,6 +3,18 @@ name: Build desktop packages
 on:
   workflow_dispatch:
     inputs:
+      linux:
+        description: Build the Linux Debian package
+        type: boolean
+        default: true
+      windows:
+        description: Build the Windows MSI
+        type: boolean
+        default: true
+      macos:
+        description: Build the macOS DMG
+        type: boolean
+        default: true
       full_tests:
         description: Run the full Linux library test suite
         type: boolean
@@ -11,10 +23,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: desktop-packages-${{ github.ref }}
+  group: desktop-packages-${{ github.ref }}-${{ inputs.linux }}-${{ inputs.windows }}-${{ inputs.macos }}
   cancel-in-progress: true
 jobs:
   linux-amd64:
+    if: ${{ inputs.linux }}
     runs-on: ubuntu-24.04
     container: debian:12
     timeout-minutes: 100
@@ -89,6 +102,7 @@ jobs:
           retention-days: 14
 
   windows-amd64:
+    if: ${{ inputs.windows }}
     runs-on: windows-latest
     timeout-minutes: 100
     steps:
@@ -142,6 +156,7 @@ jobs:
           retention-days: 14
 
   macos-universal:
+    if: ${{ inputs.macos }}
     runs-on: macos-latest
     timeout-minutes: 100
     steps:
