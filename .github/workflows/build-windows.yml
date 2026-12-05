@@ -16,10 +16,7 @@ jobs:
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@v7
-      - uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: '4.0'
-      - name: Build the application and MSI
+      - name: Build the application with MSVC
         shell: pwsh
         run: |
           if (-not (Select-String -Path src/updates.rs -SimpleMatch 'pub const ENABLED: bool = false;')) {
@@ -36,8 +33,16 @@ jobs:
           $env:Path = "$(Split-Path -Parent $nativePerl.Source);$env:Path"
           perl -e 'die "Expected native Windows Perl" unless $^O eq "MSWin32";'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Let NMAKE supply its own macros for recursive OpenSSL builds.
+          Remove-Item Env:MAKE, Env:MAKEFLAGS, Env:MFLAGS -ErrorAction SilentlyContinue
           cargo build --locked --release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+      - name: Package the Windows MSI
+        shell: pwsh
+        run: |
           dotnet tool install --global wix --version 5.0.2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:Path += ";$env:USERPROFILE\.dotnet\tools"
