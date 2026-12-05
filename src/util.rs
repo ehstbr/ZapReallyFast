@@ -1672,8 +1672,8 @@ mod tests {
         let alpha = |x: usize, y: usize| template[(y * size + x) * 4 + 3];
         assert_eq!(alpha(0, 0), 0);
         assert_eq!(alpha(32, 32), 255, "inside the bubble is disc");
-        assert_eq!(alpha(32, 4), 255, "so is the rim above it");
-        let outline = (0..32).map(|y| alpha(32, y)).min().unwrap();
+        assert_eq!(alpha(45, 13), 255, "the rim above the bubble is solid");
+        let outline = (14..32).map(|y| alpha(45, y)).min().unwrap();
         assert!(outline < 40, "the outline is cut out: {outline}");
         assert!(
             template

@@ -623,12 +623,18 @@ mod tests {
     }
 
     #[test]
-    fn built_in_sounds_have_bundled_files() {
-        for sound in [NotificationSound::Receive, NotificationSound::Alert] {
-            let name = sound_file(&sound).expect("bundled sound");
-            assert!(fastframe_notifications::bundled_sound_exists(name));
+    fn built_in_notification_sounds_are_embedded_and_decodable() {
+        for (sound, data) in [
+            (NotificationSound::Receive, RECEIVE),
+            (NotificationSound::Alert, ALERT),
+        ] {
+            assert!(sound_file(&sound).is_some());
+            assert!(rodio::Decoder::new(std::io::Cursor::new(data)).is_ok());
         }
-        assert_eq!(sound_file(&NotificationSound::Custom("/a.wav".into())), None);
+        assert_eq!(
+            sound_file(&NotificationSound::Custom("/a.wav".into())),
+            None
+        );
     }
 
     /// Answering a call takes back its own notification and leaves a
