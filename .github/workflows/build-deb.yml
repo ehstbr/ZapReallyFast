@@ -63,7 +63,7 @@ jobs:
           short=${GITHUB_SHA:0:12}
           package_version="$version+zapreallyfast.$short"
           mkdir -p dist
-          bash packaging/unified-preview/build-deb.sh target/release/zapfast "$package_version" dist
+          bash packaging/unified-preview/build-deb.sh target/release/zapreallyfast "$package_version" dist
           deb=$(find dist -maxdepth 1 -name 'zapreallyfast_*_amd64.deb' -print -quit)
           test -n "$deb"
           test "$(dpkg-deb -f "$deb" Package)" = zapreallyfast
@@ -72,10 +72,10 @@ jobs:
           smoke=$(mktemp -d)
           trap 'rm -rf "$smoke"' EXIT
           dpkg-deb -x "$deb" "$smoke"
-          test -f "$smoke/usr/share/applications/zapfast.desktop"
-          "$smoke/usr/bin/zapfast" --version
+          test -f "$smoke/usr/share/applications/zapreallyfast.desktop"
+          "$smoke/usr/bin/zapreallyfast" --version
           helper_status=0
-          "$smoke/usr/bin/zapfast" --apply-update "$smoke/nonexistent.json" || helper_status=$?
+          "$smoke/usr/bin/zapreallyfast" --apply-update "$smoke/nonexistent.json" || helper_status=$?
           test "$helper_status" -eq 2
           printf '%s\n' "$GITHUB_SHA" > dist/SOURCE_COMMIT
           (cd dist && sha256sum ./*.deb > SHA256SUMS)
