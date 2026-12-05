@@ -4,10 +4,10 @@
 
 <h1 align="center">ZapFast</h1>
 
-<p align="center"><strong>WhatsApp, native and fast.</strong><br>A lightweight WhatsApp app for Linux, macOS, and Windows.</p>
+<p align="center"><strong>WhatsApp, native and fast.</strong><br>A lightweight WhatsApp app for Debian and Ubuntu (amd64).</p>
 
 <p align="center">
-  <a href="https://zapfast.rocks/download/"><strong>Download</strong></a> ·
+  <a href="https://github.com/ehstbr/zapfast/actions/workflows/build-deb.yml"><strong>Download</strong></a> ·
   <a href="https://zapfast.rocks/getting-started/">Getting started</a> ·
   <a href="https://zapfast.rocks/using-zapfast/">User guide</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/Built_with-Rust-00a884" alt="Built with Rust"></a>
-  <a href="https://zapfast.rocks/download/"><img src="https://img.shields.io/badge/Linux_%C2%B7_macOS_%C2%B7_Windows-24292f" alt="Linux, macOS, and Windows"></a>
+  <a href="https://github.com/ehstbr/zapfast/actions/workflows/build-deb.yml"><img src="https://img.shields.io/badge/Debian_%C2%B7_Ubuntu-24292f" alt="Debian and Ubuntu"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-00a884" alt="MIT license"></a>
 </p>
 
@@ -60,13 +60,9 @@ https://github.com/user-attachments/assets/2bf86b54-45fc-4add-8de7-c426c3cdad9b
 
 ## Install
 
-| Platform | Installation |
-|---|---|
-| **macOS** | `brew install --cask crmne/tap/zapfast`, or [download the Mac app](https://zapfast.rocks/download/#macos). |
-| **Arch Linux** | `yay -S zapfast-bin` |
-| **Windows** | Choose your build on the [Download page](https://zapfast.rocks/download/#windows). |
-| **Other Linux** | Find Nix, AppImage, and other options on the [Download page](https://zapfast.rocks/download/#linux). |
-| **From source** | Follow [Getting started](https://zapfast.rocks/getting-started/) for dependencies and commands. |
+Download the ZIP from the latest successful [Debian build](https://github.com/ehstbr/zapfast/actions/workflows/build-deb.yml).
+Extract it and install the included `.deb` using `sudo apt install ./zapfast_*.deb`.
+The package targets amd64 and uses the existing `zapfast` package identity.
 
 ## Link your phone
 

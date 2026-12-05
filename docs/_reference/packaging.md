@@ -1,23 +1,13 @@
 ---
-title: Release packaging
-description: Shared packaging automation and application-specific release definitions.
+title: Debian packaging
+description: How the fork builds its Debian package.
 nav_order: 20
 ---
 
-ZapFast keeps release asset definitions, nFPM configuration and native AUR
-templates in `native-packages.yaml` and `packaging/`. Common automation comes from the pinned
-[native-packages](https://github.com/crmne/native-packages) gem, installed with `gem install native-packages --version 0.5.1`.
+The [Build Linux DEB workflow](https://github.com/ehstbr/zapfast/actions/workflows/build-deb.yml)
+builds on Debian 12 and uploads an amd64 `.deb` after each successful build.
+The workflow runs on pushes to `main` and can also be started manually.
+The ZIP includes the package, a SHA-256 checksum, and the source commit.
 
-Stable releases build the existing Linux, macOS and Windows artifacts first.
-The shared packaging workflow then verifies published checksums and attaches
-Linux DEB/RPM packages and a recipe archive. Automatic AUR publication requires
-its configured repository variable and secrets. PRs only validate recipes.
-
-Native bundle contents, signing and installer settings remain application-specific.
-See the repository's [maintainer packaging guide](https://github.com/crmne/zapfast/blob/main/PACKAGING.md)
-for commands and the shared tool's [platform coverage](https://github.com/crmne/native-packages/blob/main/docs/platforms.md)
-for the boundaries.
-
-macOS release builds use `native-packages.macos.yaml`. Complete Apple CI secrets
-enable shared signing, notarization and ticket validation automatically before
-checksums are written. Earlier downloads retain their original signing status.
+See the [maintainer packaging guide](https://github.com/ehstbr/zapfast/blob/main/PACKAGING.md)
+for the local build command.

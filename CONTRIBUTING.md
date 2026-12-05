@@ -123,10 +123,8 @@ itself edits its PO file and passes `.github/scripts/update-translations.sh
 --check`, using GNU gettext tools with Rust support. Normal Cargo builds compile
 the catalogs without gettext tools.
 
-Linux needs the development packages listed in
-[Getting started](https://zapfast.rocks/getting-started/); `nix develop`
-provides the complete development environment. When changing `Cargo.lock` or
-`flake.nix`, also verify `nix build` on a Nix host or wait for the Nix CI job.
+Linux needs the development packages listed in the
+[getting-started guide](docs/_guide/getting-started.md).
 Passing CI is required, but does not replace review for correctness, product
 fit, maintainability, or security.
 
