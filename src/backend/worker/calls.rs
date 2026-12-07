@@ -785,6 +785,38 @@ impl Worker {
         }
     }
 
+    // The caller can continue signaling after a companion reports itself uncallable.
+    // Only retain an unanswered direct offer for the live, unaddressed device report.
+    fn unmatched_device_reject_while_ringing(&self, incoming: &IncomingCall) -> bool {
+        let CallAction::Reject {
+            reason: Some(reason),
+            call_creator,
+            ..
+        } = &incoming.action
+        else {
+            return false;
+        };
+        if reason != "uncallable"
+            || incoming.offline
+            || incoming.from.device == 0
+            || incoming.participant.is_some()
+            || incoming.recipient.is_some()
+        {
+            return false;
+        }
+        let Some(runtime) = &self.call else {
+            return false;
+        };
+        let call = &runtime.call;
+        let sender = self.canonical(&incoming.from);
+        call.phase() == calls::CallPhase::Incoming
+            && call.answerable()
+            && !call.is_group()
+            && self.canonical(call_creator) == call.chat()
+            && sender != call.chat()
+            && sender != self.me()
+    }
+
     /// Routes one inbound `<call>` stanza: either it belongs to the call we own, or it is a new
     /// offer that should ring.
     ///
@@ -848,11 +880,21 @@ impl Worker {
             );
         }
         if mine {
+            if self.unmatched_device_reject_while_ringing(incoming) {
+                log::debug!(
+                    "[CALL-DIAG] action=reject decision=keep_ringing reason=uncallable call={:016x}",
+                    call_log_id(action.call_id()),
+                );
+                return;
+            }
             let update = self
                 .call
                 .as_mut()
                 .and_then(|runtime| runtime.call.signaling(action));
-            if matches!(action, CallAction::Reject { .. } | CallAction::Terminate { .. }) {
+            if matches!(
+                action,
+                CallAction::Reject { .. } | CallAction::Terminate { .. }
+            ) {
                 log::debug!(
                     "[CALL-DIAG] direction=rx event=signaling_processed call={:016x} phase_after={:?} update_emitted={}",
                     call_log_id(action.call_id()),
@@ -1590,6 +1632,60 @@ fn rings_in(chat: &str, group: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn uncallable_from_another_device_keeps_the_offer_until_the_caller_ends_it() {
+        let (mut worker, _events, _, _) = super::super::receipt_tests::worker();
+        let creator: Jid = "123456789@lid".parse().unwrap();
+        let id = "ring-test";
+        let stanza = |from: Jid, action| {
+            IncomingCall::builder()
+                .from(from)
+                .stanza_id("test".to_owned())
+                .offline(false)
+                .action(action)
+                .build()
+        };
+        let offer = stanza(
+            creator.clone(),
+            CallAction::Offer {
+                call_id: id.to_owned(),
+                call_creator: creator.clone(),
+                caller_pn: None,
+                caller_country_code: None,
+                device_class: None,
+                joinable: false,
+                is_video: false,
+                audio: Vec::new(),
+                group_jid: None,
+            },
+        );
+        let call = Call::ringing(worker.canonical(&creator), Box::new(offer), false);
+        worker.call = Some(CallRuntime::new(call, None));
+        let reject = CallAction::Reject {
+            call_id: id.to_owned(),
+            call_creator: creator.clone(),
+            reason: Some("uncallable".into()),
+        };
+        assert!(
+            !worker.unmatched_device_reject_while_ringing(&stanza(creator.clone(), reject.clone()))
+        );
+        worker
+            .call_signaling(&stanza("987654321:99@lid".parse().unwrap(), reject))
+            .await;
+        let ringing = &worker.call.as_ref().expect("offer retained").call;
+        assert_eq!(ringing.phase(), calls::CallPhase::Incoming);
+        assert!(ringing.answerable());
+        let end = CallAction::Terminate {
+            call_id: id.to_owned(),
+            call_creator: creator.clone(),
+            reason: None,
+            duration: None,
+            audio_duration: None,
+        };
+        worker.call_signaling(&stanza(creator, end)).await;
+        assert!(worker.call.is_none());
+    }
 
     /// A call that rang here and whose end never arrived must not keep the account busy: the next
     /// offer would be refused at once, and the caller would hear one ring and the call drop.
