@@ -12,8 +12,33 @@
 
 use super::*;
 use crate::calls::{self, Call, CallUpdate, VideoTick};
-use whatsapp_rust::types::call::IncomingCall;
+use std::hash::BuildHasher;
+use std::sync::OnceLock;
+
+use whatsapp_rust::types::call::{CallAction, IncomingCall};
 use whatsapp_rust::voip::{CallEvent, KeyframeUrgency};
+
+// Correlate events within a process without logging raw account, contact or call IDs.
+fn call_log_id(value: &str) -> u64 {
+    static HASHER: OnceLock<std::collections::hash_map::RandomState> = OnceLock::new();
+    HASHER
+        .get_or_init(std::collections::hash_map::RandomState::new)
+        .hash_one(value)
+}
+
+fn call_log_reason(reason: Option<&str>) -> &'static str {
+    match reason {
+        Some("uncallable") => "uncallable",
+        Some("busy") => "busy",
+        Some("enc") => "enc",
+        Some("rejected") => "rejected",
+        Some("rejected_elsewhere") => "rejected_elsewhere",
+        Some("accepted_elsewhere") => "accepted_elsewhere",
+        Some("timeout") => "timeout",
+        None => "none",
+        Some(_) => "other",
+    }
+}
 
 /// The call this worker owns: its state, and the channels the tasks around it feed.
 ///
@@ -462,6 +487,13 @@ impl Worker {
     }
 
     pub(super) async fn answer_call(&mut self) {
+        if let Some(runtime) = self.call.as_ref() {
+            log::debug!(
+                "[CALL-DIAG] direction=local_request action=answer call={:016x} phase={:?}",
+                call_log_id(runtime.call.call_id()),
+                runtime.call.phase(),
+            );
+        }
         // A second Accept that arrived while the first was being answered finds the offer already
         // spent. The call it names is the one just picked up, so it is not ours to fail.
         if self
@@ -519,6 +551,13 @@ impl Worker {
     }
 
     pub(super) async fn decline_call(&mut self) {
+        if let Some(runtime) = self.call.as_ref() {
+            log::debug!(
+                "[CALL-DIAG] direction=local_request action=decline call={:016x} phase={:?}",
+                call_log_id(runtime.call.call_id()),
+                runtime.call.phase(),
+            );
+        }
         let Some(client) = self.client.clone() else {
             return;
         };
@@ -538,6 +577,13 @@ impl Worker {
     }
 
     pub(super) async fn hangup_call(&mut self) {
+        if let Some(runtime) = self.call.as_ref() {
+            log::debug!(
+                "[CALL-DIAG] direction=local_request action=hangup call={:016x} phase={:?}",
+                call_log_id(runtime.call.call_id()),
+                runtime.call.phase(),
+            );
+        }
         let client = self.client.clone();
         let update = match self.call.as_mut() {
             Some(runtime) => Some(runtime.call.hangup(client.as_ref()).await),
@@ -750,11 +796,44 @@ impl Worker {
             .call
             .as_ref()
             .is_some_and(|runtime| runtime.call.call_id() == action.call_id());
+        if log::log_enabled!(log::Level::Debug) {
+            let (kind, reason) = match action {
+                CallAction::Reject { reason, .. } => ("reject", call_log_reason(reason.as_deref())),
+                CallAction::Terminate { reason, .. } => {
+                    ("terminate", call_log_reason(reason.as_deref()))
+                }
+                _ if calls::is_offer(action) => ("offer", "none"),
+                _ => ("other", "none"),
+            };
+            let from = &incoming.from;
+            let creator = action.call_creator();
+            let me = self.me();
+            log::debug!(
+                "[CALL-DIAG] direction=rx action={kind} call={:016x} account={:016x} sender={:016x} sender_device={} creator={:016x} creator_device={} sender_is_own_account={} sender_matches_creator={} reason={reason} phase_before={:?} local_call_matches={mine}",
+                call_log_id(action.call_id()),
+                call_log_id(&me),
+                call_log_id(&from.to_string()),
+                from.device,
+                call_log_id(&creator.to_string()),
+                creator.device,
+                self.canonical(from) == me,
+                from.user == creator.user && from.server == creator.server,
+                self.call.as_ref().map(|runtime| runtime.call.phase()),
+            );
+        }
         if mine {
             let update = self
                 .call
                 .as_mut()
                 .and_then(|runtime| runtime.call.signaling(action));
+            if matches!(action, CallAction::Reject { .. } | CallAction::Terminate { .. }) {
+                log::debug!(
+                    "[CALL-DIAG] direction=rx event=signaling_processed call={:016x} phase_after={:?} update_emitted={}",
+                    call_log_id(action.call_id()),
+                    self.call.as_ref().map(|runtime| runtime.call.phase()),
+                    update.is_some(),
+                );
+            }
             if let Some(update) = update {
                 self.emit_call(update);
             }
@@ -778,6 +857,10 @@ impl Worker {
             return;
         }
         if self.call_busy() {
+            log::debug!(
+                "[CALL-DIAG] direction=local_request action=reject call={:016x} cause=busy",
+                call_log_id(action.call_id()),
+            );
             // Refuse it to the caller rather than dropping it. An offer that is only dropped leaves
             // the other side ringing until its own protocol timeout, believing this device might
             // still answer; a real `<reject>` ends it there and then. The call that is already up
@@ -806,6 +889,10 @@ impl Worker {
         // side ringing until its own protocol timeout, believing this device might still answer,
         // while a real `<reject>` ends it there and then.
         if !rings_in(&chat, group) {
+            log::debug!(
+                "[CALL-DIAG] direction=local_request action=reject call={:016x} cause=non_callable_chat",
+                call_log_id(action.call_id()),
+            );
             match self.client.as_ref() {
                 Some(client) => match client.voip().reject(incoming).await {
                     Ok(()) => log::warn!(
