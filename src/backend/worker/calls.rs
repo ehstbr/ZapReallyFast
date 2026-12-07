@@ -808,6 +808,32 @@ impl Worker {
             let from = &incoming.from;
             let creator = action.call_creator();
             let me = self.me();
+            if calls::is_offer(action) || matches!(action, CallAction::Reject { .. }) {
+                let creator_chat = self.canonical(creator);
+                let role = |jid: &Jid| {
+                    let chat = self.canonical(jid);
+                    if chat == me {
+                        "own"
+                    } else if chat == creator_chat {
+                        "creator"
+                    } else {
+                        "unmatched"
+                    }
+                };
+                let participant = incoming.participant.as_ref();
+                let recipient = incoming.recipient.as_ref();
+                log::debug!(
+                    "[CALL-DIAG] action={kind} call={:016x} wrapper_role={} routed_role={} participant_device={:?} recipient_role={} recipient_device={:?} ringing_generation_present={} offline={}",
+                    call_log_id(action.call_id()),
+                    role(from),
+                    role(participant.unwrap_or(from)),
+                    participant.map(|jid| jid.device),
+                    recipient.map(role).unwrap_or("absent"),
+                    recipient.map(|jid| jid.device),
+                    incoming.ringing_generation().is_some(),
+                    incoming.offline,
+                );
+            }
             log::debug!(
                 "[CALL-DIAG] direction=rx action={kind} call={:016x} account={:016x} sender={:016x} sender_device={} creator={:016x} creator_device={} sender_is_own_account={} sender_matches_creator={} reason={reason} phase_before={:?} local_call_matches={mine}",
                 call_log_id(action.call_id()),
