@@ -143,11 +143,30 @@ fn before_showing(cancelled: &mut tokio::sync::oneshot::Receiver<Stop>) -> Optio
     }
 }
 
+pub enum AlertKind {
+    Message { limited: bool },
+    IncomingCall { generation: u64, locale: crate::i18n::Locale, actionable: bool },
+}
+
+impl From<bool> for AlertKind {
+    fn from(limited: bool) -> Self {
+        Self::Message { limited }
+    }
+}
+
+pub struct CallResponse {
+    pub account: crate::model::AccountId,
+    pub generation: u64,
+    pub answer: bool,
+    pub activation: Option<ActivationToken>,
+}
+
 /// Cancellation is registered before delivery starts, so reading a chat while
 /// its notification is still being delivered cannot leave a stale notification.
 #[derive(Default)]
 pub struct Notifications {
     pending: PendingByAccountChat,
+    call_responses: Arc<Mutex<Vec<CallResponse>>>,
     /// Order of registration, so the oldest waiting notification is released first.
     registered: u64,
     /// When each limited chat last showed a notification. Shared so a failed
@@ -168,6 +187,10 @@ pub struct Shown {
 }
 
 impl Notifications {
+    pub fn take_call_responses(&self) -> Vec<CallResponse> {
+        std::mem::take(&mut *self.call_responses.lock().unwrap_or_else(|p| p.into_inner()))
+    }
+
     fn register(
         &mut self,
         account: &crate::model::AccountId,
@@ -320,8 +343,11 @@ impl Notifications {
         target: NotificationTarget,
         opened: Arc<Mutex<Vec<Click>>>,
         wake: impl Fn() + Send + 'static,
-        limited: bool,
+        kind: impl Into<AlertKind>,
     ) {
+        let kind = kind.into();
+        let limited = matches!(kind, AlertKind::Message { limited: true });
+        let call_responses = self.call_responses.clone();
         let key = match target.message {
             Some(_) => target.chat.clone(),
             None => call_key(&target.chat),
@@ -365,6 +391,8 @@ impl Notifications {
                     opened,
                     wake,
                     cancelled,
+                    kind,
+                    call_responses,
                     failed,
                 )
             });
@@ -509,6 +537,8 @@ fn deliver(
     opened: Arc<Mutex<Vec<Click>>>,
     wake: impl Fn() + Send + 'static,
     mut cancelled: tokio::sync::oneshot::Receiver<Stop>,
+    kind: AlertKind,
+    call_responses: Arc<Mutex<Vec<CallResponse>>>,
     failed: impl FnOnce(),
 ) {
     use fastframe_notifications::{App, Client, Event, Notification};
@@ -560,6 +590,14 @@ fn deliver(
             wait
         } else { false };
         let mut notification = Notification::new(title).body(body).category("im.received").sound(native_sound(sound)).action("default", "Open");
+        if let AlertKind::IncomingCall { locale, actionable, .. } = &kind {
+            notification = notification.category("call.incoming").persistent(true);
+            if *actionable {
+                notification = notification
+                    .action("answer", crate::i18n::gettext(*locale, "Accept").into_owned())
+                    .action("decline", crate::i18n::gettext(*locale, "Decline").into_owned());
+            }
+        }
         if let Some(picture) = picture { notification = notification.image(picture); }
         let (events, mut responses) = tokio::sync::mpsc::unbounded_channel();
         let handle = match client.show_with(notification, move |event| { let _ = events.send(event); }) {
@@ -574,8 +612,23 @@ fn deliver(
                     return;
                 }
                 response = responses.recv() => match response {
-                    Some(Event::Shown) if may_wait => {},
+                    Some(Event::Shown) if may_wait => {
+                        if matches!(kind, AlertKind::IncomingCall { .. }) { log::debug!("[CALL] desktop notification shown"); }
+                    },
                     Some(Event::Shown) => return,
+                    Some(Event::Action { id, activation_token }) => {
+                        if let AlertKind::IncomingCall { generation, actionable: true, .. } = &kind
+                            && matches!(id.as_str(), "answer" | "decline")
+                        {
+                            call_responses.lock().unwrap_or_else(|p| p.into_inner()).push(CallResponse {
+                                account: target.account.clone(), generation: *generation, answer: id == "answer",
+                                activation: activation_token.map(ActivationToken::new),
+                            });
+                            handle.close();
+                            wake();
+                        }
+                        return;
+                    }
                     Some(Event::Activated { activation_token }) => {
                         opened.lock().unwrap_or_else(|p| p.into_inner()).push(Click::new(target, activation_token));
                         wake();
