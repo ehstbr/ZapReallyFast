@@ -514,7 +514,7 @@ impl App {
             // Behind the app lock the desktop learns that a call came, and
             // nothing about who is calling.
             (
-                "ZapFast".to_owned(),
+                "ZapReallyFast".to_owned(),
                 crate::i18n::gettext(self.locale, "Incoming call").into_owned(),
                 None,
             )
@@ -527,12 +527,9 @@ impl App {
                 self.call_avatar(),
             )
         };
-        // A call rings with the ringtone whenever its notification would make
-        // a sound at all, whichever sound that is; with sounds off it only
-        // shows. The notification itself stays quiet so the two never play
-        // over each other.
-        let sound = notification_sound(&self.settings, chat_sound, false, false);
-        if sound != NotificationSound::None {
+        // Ordinary message sounds can be off while the phone still rings.
+        // An explicit silent override for this chat also silences its ringtone.
+        if chat_sound != Some(NotificationSound::None) {
             self.call_rings = Some(call.generation);
         }
         let waker = self.waker.clone();
@@ -550,8 +547,11 @@ impl App {
             },
             std::sync::Arc::clone(&self.notification_opens),
             move || waker.wake(),
-            // A ringing call always notifies; the limit is for repeated messages.
-            false,
+            crate::notify::AlertKind::IncomingCall {
+                generation: call.generation,
+                locale: self.locale,
+                actionable: !self.app_lock.is_locked() && !self.call_is_private(),
+            },
         );
     }
 
@@ -643,6 +643,22 @@ impl App {
     /// back, full screen following the surface, the running timer, and the
     /// call's tone.
     pub(super) fn tick_call(&mut self, ctx: &egui::Context) {
+        for response in self.notifications.take_call_responses() {
+            if self.call_account.as_ref() != Some(&response.account)
+                || !self.call.as_ref().is_some_and(|call| call.generation == response.generation && call.phase == CallPhase::Incoming)
+                || self.app_lock.is_locked() || self.call_is_private() || self.call_being_answered()
+            {
+                continue;
+            }
+            if response.answer {
+                if response.activation.is_some() {
+                    self.window_activation.set(response.activation);
+                }
+                self.actions.push(Action::ShowWindow);
+            }
+            let action = if response.answer { Action::AnswerCall } else { Action::DeclineCall };
+            let _ = self.apply_call_action(action, ctx);
+        }
         let now = Instant::now();
         if self.call_surface_until.is_some_and(|until| now >= until) {
             self.call_surface_until = None;
@@ -1533,13 +1549,13 @@ mod tests {
     }
 
     #[test]
-    fn with_notification_sounds_off_a_call_shows_without_ringing() {
+    fn silent_messages_still_allow_a_ringtone_but_muted_chats_do_not() {
         let directory = tempfile::tempdir().unwrap();
         let (mut app, _) = app(directory.path());
         app.settings.message_sound = NotificationSound::None;
         app.handle_call_update(update(1, CallPhase::Incoming));
         assert_eq!(app.notifications.shown.len(), 1, "still announced");
-        assert_eq!(app.call_tone(), None);
+        assert_eq!(app.call_tone(), Some(Tone::Ringtone));
 
         let directory = tempfile::tempdir().unwrap();
         let (mut app, _) = self::app(directory.path());
