@@ -656,7 +656,7 @@ fn header(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> Rect {
                     if block.interact_pointer_pos().is_some_and(|pos| avatar.contains(pos))
                         && let Some(path) = app.avatar_full(&chat.id).or(picture)
                     {
-                        app.actions.push(super::info::view_photo(&path));
+                        app.actions.push(super::info::view_photo(&chat.id, &path));
                     } else {
                         app.actions.push(Action::OpenInfo(chat.id.clone()));
                     }
@@ -1166,22 +1166,28 @@ struct EmojiSuggestion {
 #[path = "emoji_pt.rs"]
 pub(super) mod emoji_pt;
 
+const EMOTICONS: &[(&str, &[&str])] = &[
+    ("🙂", &[":-)", ":)"]),
+    ("🙁", &[":-(", ":("]),
+    ("😉", &[";-)", ";)"]),
+    ("😃", &[":-D"]),
+    ("😛", &[":-P", ":-p"]),
+    ("❤️", &["<3"]),
+    ("😢", &[":'("]),
+];
+
+pub(super) fn emoticon_hint(glyph: &str) -> Option<&'static str> {
+    EMOTICONS.iter().find(|(emoji, _)| *emoji == glyph)
+        .map(|(_, shortcuts)| shortcuts[0])
+}
+
 fn typed_emoticon(text: &str, cursor: usize) -> Option<(usize, usize, &'static str)> {
     let end = text.char_indices().nth(cursor).map_or(text.len(), |(offset, _)| offset);
     let before = &text[..end];
     if before.matches('`').count() % 2 != 0 { return None; }
     let token = before.split_whitespace().next_back()?;
     if !before.ends_with(token) { return None; }
-    let glyph = match token {
-        ":-)" | ":)" => "🙂",
-        ":-(" | ":(" => "🙁",
-        ";-)" | ";)" => "😉",
-        ":-D" => "😃",
-        ":-P" | ":-p" => "😛",
-        "<3" => "❤️",
-        ":'(" => "😢",
-        _ => return None,
-    };
+    let &(glyph, _) = EMOTICONS.iter().find(|(_, shortcuts)| shortcuts.contains(&token))?;
     // Let :p and other shortcodes keep growing inside an existing word.
     if text[end..].chars().next().is_some_and(char::is_alphanumeric) { return None; }
     Some((end - token.len(), end, glyph))
@@ -1217,7 +1223,10 @@ fn emoji_suggestion(emoji: &'static emojis::Emoji, portuguese: bool) -> EmojiSug
         .map_or_else(|| emoji.name().replace([' ', '-'], "_"), str::to_owned);
     EmojiSuggestion {
         emoji: emoji.as_str(),
-        shortcode: format!(":{shortcode}:"),
+        shortcode: match emoticon_hint(emoji.as_str()) {
+            Some(hint) => format!("{hint}   :{shortcode}:"),
+            None => format!(":{shortcode}:"),
+        },
         name: if portuguese { emoji_pt::label(emoji.as_str()).unwrap_or(emoji.name()) } else { emoji.name() },
     }
 }

@@ -11309,11 +11309,14 @@ impl App {
         }
         self.viewer_media.clear();
         self.viewer_media_state.clear();
-        self.viewer_media_chat = Some(preview.chat().to_owned());
-        self.backend.send(Command::LoadChatMedia {
-            chat: preview.chat().to_owned(),
-            around: Some(preview.message().to_owned()),
-        });
+        self.viewer_media_chat = None;
+        if !preview.message().is_empty() {
+            self.viewer_media_chat = Some(preview.chat().to_owned());
+            self.backend.send(Command::LoadChatMedia {
+                chat: preview.chat().to_owned(),
+                around: Some(preview.message().to_owned()),
+            });
+        }
         self.image_preview = Some(preview);
         self.dialog = None;
         self.picker = None;
@@ -17909,6 +17912,21 @@ mod tests {
             .collect();
         app.viewer_media_chat = Some(chat);
         app
+    }
+
+    #[test]
+    fn profile_photo_survives_the_frame_and_closes_on_chat_change() {
+        let mut app = app_with_album(0);
+        let ctx = egui::Context::default();
+        let chat = app.chats[0].id.clone();
+        app.open_chat = Some(chat.clone());
+        app.open_viewer(PreviewState::new(Some("portrait.jpg".into()), chat, String::new()), &ctx);
+        app.tick_video(&ctx);
+        assert!(app.image_preview.is_some());
+        assert!(app.viewer_media_chat.is_none());
+        app.open_chat = None;
+        app.tick_video(&ctx);
+        assert!(app.image_preview.is_none());
     }
 
     /// Opens the viewer on one item of that album.

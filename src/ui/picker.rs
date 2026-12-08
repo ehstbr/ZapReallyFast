@@ -839,9 +839,13 @@ fn emoji_grid(
                                 );
                                 line.paint(ui, rect.center() - line.size() / 2.0, palette.text);
                             }
-                            let response = if portuguese && let Some(name) = conversation::emoji_pt::label(emoji) {
-                                response.on_hover_text(name)
-                            } else { response };
+                            let label = portuguese.then(|| conversation::emoji_pt::label(emoji)).flatten();
+                            let response = match (label, conversation::emoticon_hint(emoji)) {
+                                (Some(name), Some(hint)) => response.on_hover_text(format!("{name}  {hint}")),
+                                (Some(name), None) => response.on_hover_text(name),
+                                (None, Some(hint)) => response.on_hover_text(hint),
+                                (None, None) => response,
+                            };
                             if response
                                 .on_hover_cursor(egui::CursorIcon::PointingHand)
                                 .clicked()

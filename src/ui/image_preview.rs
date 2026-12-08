@@ -71,7 +71,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let area = egui::Area::new(modal_id())
         .order(egui::Order::Foreground)
         .fixed_pos(screen.min);
-    let portrait = chat.is_empty() && message.is_empty() && !clip;
+    let portrait = message.is_empty() && !clip;
     let response = egui::Modal::new(modal_id())
         .area(area)
         .frame(egui::Frame::new().fill(if portrait { egui::Color32::TRANSPARENT } else { palette.overlay }))
@@ -619,7 +619,11 @@ fn still(
     let image = crate::ui::widgets::file_image(ui, path);
     match image.load_for_size(ui.ctx(), canvas) {
         Ok(egui::load::TexturePoll::Ready { texture }) => {
-            let size = display_size(texture.size, canvas, preview.is_fit(), preview.zoom());
+            let size = if preview.is_fit() && message.is_empty() {
+                fit(texture.size, canvas)
+            } else {
+                display_size(texture.size, canvas, preview.is_fit(), preview.zoom())
+            };
             if preview.is_fit() && texture.size.x > 0.0 {
                 preview.set_fit_scale(size.x / texture.size.x);
             }

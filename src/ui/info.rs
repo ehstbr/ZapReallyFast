@@ -326,10 +326,10 @@ fn overview(app: &mut App, ui: &mut egui::Ui, id: &str, overlay: bool) {
 
 /// Opens a profile picture in the image viewer. It belongs to no message, so
 /// the viewer has no album of a chat to browse from it.
-pub(super) fn view_photo(picture: &std::path::Path) -> Action {
+pub(super) fn view_photo(id: &str, picture: &std::path::Path) -> Action {
     Action::PreviewImage {
         path: picture.to_path_buf(),
-        chat: String::new(),
+        chat: id.to_owned(),
         message: String::new(),
         card: None,
     }
@@ -367,7 +367,7 @@ fn identity(app: &mut App, ui: &mut egui::Ui, shown: &Shown, overlay: bool) {
                 .on_hover_text(label.as_ref())
                 .clicked()
             {
-                app.actions.push(view_photo(picture));
+                app.actions.push(view_photo(id, picture));
             }
         } else {
             widgets::avatar(ui, &palette, name, id, photo, None);
@@ -2435,12 +2435,13 @@ mod tests {
             chat,
             message,
             card,
-        } = super::view_photo(path)
+        } = super::view_photo("contact", path)
         else {
             panic!("the viewer");
         };
         assert_eq!(shown, path);
-        assert!(chat.is_empty() && message.is_empty() && card.is_none());
+        assert_eq!(chat, "contact");
+        assert!(message.is_empty() && card.is_none());
     }
 
     use super::domain;
