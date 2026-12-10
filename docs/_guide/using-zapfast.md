@@ -286,8 +286,10 @@ normal composer stays below the preview for your caption, emoji and mentions;
 Send is at the right of the file strip. Enter still follows your send-key
 setting. To reply with an attachment, start a reply and then attach the file.
 When sending several files, the caption and reply quote belong to the first
-one. Hover a tile to remove that file. Escape or the review area's close button
-discards all staged files, the caption and its reply quote.
+one. Hover a tile to remove that file. Click the review area's close button or
+press Escape to remove all staged files. If emoji or mention suggestions are
+open, Escape closes those first. Press Escape again to remove the files. Any
+text, mentions and reply quote stay in the composer.
 
 With exactly one supported photo (JPEG, PNG, or WebP) staged, select
 the **View once** icon (a 1 inside a dashed circle) beside the caption. It lights
@@ -773,8 +775,9 @@ contact list, and Escape closes the dialog.
 The search bar finds chats by name, number, or latest message; searches all
 messages stored on this computer; and finds contacts without an existing chat.
 Names match as they do in **New chat**: each word you type can start a word of
-the name, in order, so `will shak` finds William Shakespeare. Case and accents in
-names do not matter: `angela` finds Ângela. Use `↑`/`↓` to select a matching chat and Enter to open it ready for typing.
+the name, in order, so `will shak` finds William Shakespeare. Case and accents
+do not matter, in names or in messages: `angela` finds Ângela, and `voce` finds
+a message saying "Você". Use `↑`/`↓` to select a matching chat and Enter to open it ready for typing.
 Click a message result to jump to it, or a contact to start a chat. Use
 `Alt+↑/↓`, or `Ctrl+Shift+[` and `Ctrl+Shift+]` as in WhatsApp, to switch chats
 without leaving the composer (Command instead of Ctrl on macOS), and
@@ -806,6 +809,13 @@ your phone's contacts if you chose that for the last contact you added. Under th
 name the card shows the WhatsApp number those buttons use, which is the one
 WhatsApp attached to the card even where the card writes another; a card with
 only a local number shows that number.
+
+Profile pictures are cached on this computer. Opening a chat asks WhatsApp
+for the chat's small picture again when the cached copy is more than 15
+minutes old, and the details panel does the same for the full-size picture the
+first time it opens for a chat. A changed picture replaces the old one in
+place, so the cached copy stays visible until the new one arrives. Each size is
+checked at most once every 15 minutes, so reopening chats does not keep asking.
 
 The contact or group details, opened from the chat header or by right-clicking
 a chat in the list, show a chat's disappearing-messages timer, or **Off** once
@@ -874,7 +884,8 @@ Messages older than the archiving, duplicate deliveries, and history replay
 leave archived chats in place.
 
 The search icon in a chat's header (`Ctrl+F`) opens a pane listing that
-chat's matches, newest first. Its calendar narrows them to one day.
+chat's matches, newest first, ignoring case and accents as the search bar
+does. Its calendar narrows them to one day.
 
 Click the chat header, or choose **Info** in its menu, to open the info panel
 beside the chat. It shows the picture, the number or the members, and the

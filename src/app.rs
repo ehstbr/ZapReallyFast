@@ -3674,6 +3674,7 @@ impl App {
             self.backend.send(Command::FetchAvatar {
                 id: id.to_owned(),
                 full: true,
+                force: false,
             });
         }
         None
@@ -4400,6 +4401,13 @@ impl App {
                 // replaces, which egui would otherwise keep showing.
                 self.stale_images
                     .extend(path.iter().map(|path| crate::util::image_uri(path)));
+                if live && full
+                    && let Some(updated) = path.as_ref()
+                    && let Some(preview) = self.image_preview.as_mut()
+                    && preview.chat() == id && preview.message().is_empty()
+                {
+                    preview.update_profile_picture(updated.clone());
+                }
                 let previous = if full {
                     self.avatar_full_requests.remove(&id);
                     self.avatars_full.insert(id, path)
@@ -5566,6 +5574,7 @@ impl App {
             self.reset_info_media();
             self.info_members = None;
             self.info_invite = None;
+            self.revalidate_avatar(&chat, true, Instant::now());
             self.info = Some(InfoPanel {
                 chat,
                 view: InfoView::Overview,
@@ -6436,6 +6445,9 @@ impl App {
         self.emoji_start = None;
         self.mention_start = None;
         self.set_open_chat(Some(id.clone()));
+        // A picture changed on the phone shows without waiting out the
+        // worker's cache, which holds one for a day (#1062).
+        self.revalidate_avatar(&id, false, Instant::now());
         // The Calls tab keeps its history beside the chat; every other page
         // gives way to the chat list.
         if self.page != Page::Calls {
@@ -8233,6 +8245,13 @@ impl App {
                 card,
             } => {
                 if crate::image_preview::can_view(&path) && path.is_file() {
+                    if message.is_empty() && !chat.is_empty() {
+                        self.backend.send(Command::FetchAvatar {
+                            id: chat.clone(),
+                            full: true,
+                            force: true,
+                        });
+                    }
                     self.open_viewer(
                         PreviewState::new(Some(path), chat, message).with_card(card),
                         ctx,
@@ -8926,16 +8945,6 @@ impl App {
                 self.picture_inspecting = None;
             }
             Action::ClearPending => {
-                self.composer.clear();
-                self.composer_mentions.clear();
-                self.emoji_start = None;
-                self.mention_start = None;
-                self.reply_to = None;
-                if let Some(chat) = self.open_chat.clone() {
-                    self.drafts.remove(&chat);
-                    self.draft_mentions.remove(&chat);
-                    self.store_draft(&chat, "");
-                }
                 self.pending.clear();
                 self.pending_view_once = false;
                 self.forget_unstaged_pictures();
@@ -25199,7 +25208,11 @@ mod tests {
         for full in [false, true] {
             assert!(matches!(
                 commands.try_recv(),
-                Ok(Command::FetchAvatar { id, full: asked }) if id == group && asked == full
+                Ok(Command::FetchAvatar {
+                    id,
+                    full: asked,
+                    force: false,
+                }) if id == group && asked == full
             ));
         }
         assert_eq!(app.avatar(group), None);
@@ -25207,6 +25220,89 @@ mod tests {
         assert!(
             commands.try_recv().is_err(),
             "a picture already asked for is not asked for again"
+        );
+    }
+
+    #[test]
+    fn opening_a_cached_portrait_requests_and_displays_the_full_picture() {
+        let mut app = app();
+        let (backend, mut commands, events) = Backend::recording_with_events();
+        app.backend = backend;
+        let dir = tempfile::tempdir().unwrap();
+        let small = dir.path().join("preview.jpg");
+        let full = dir.path().join("full.jpg");
+        std::fs::write(&small, b"thumbnail").unwrap();
+        std::fs::write(&full, b"portrait").unwrap();
+        let chat = "fixture@g.us";
+        app.open_chat = Some(chat.into());
+        app.apply(Action::PreviewImage {
+            path: small.clone(), chat: chat.into(), message: String::new(), card: None,
+        }, &egui::Context::default());
+        assert_eq!(app.image_preview.as_ref().unwrap().path(), Some(small.as_path()));
+        assert!(std::iter::from_fn(|| commands.try_recv().ok()).any(|command|
+            matches!(command, Command::FetchAvatar { id, full: true, force: true } if id == chat)
+        ));
+        events.send(Event::Avatar { id: chat.into(), full: true, path: Some(full.clone()) }).unwrap();
+        app.handle_events();
+        assert_eq!(app.image_preview.as_ref().unwrap().path(), Some(full.as_path()));
+    }
+
+    /// Opening a chat asks WhatsApp for a picture whose cached copy is old,
+    /// and a second open asks nothing until the interval has passed (#1062).
+    #[test]
+    fn opening_a_chat_revalidates_an_old_picture_once() {
+        let mut app = app();
+        let (backend, mut commands, events) = Backend::recording_with_events();
+        app.backend = backend;
+        let dir = tempfile::tempdir().unwrap();
+        let chat = "fixture@g.us";
+        let path = dir.path().join("fixture.jpg");
+        std::fs::write(&path, b"picture").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(
+                std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 60 * 60),
+            )
+            .unwrap();
+        app.chats.push(Chat::new(chat.into(), "Fixture".into()));
+        app.avatars.insert(chat.into(), Some(path.clone()));
+        let ctx = egui::Context::default();
+        let requests = |commands: &mut tokio::sync::mpsc::UnboundedReceiver<Command>| {
+            std::iter::from_fn(|| commands.try_recv().ok())
+                .filter_map(|command| match command {
+                    Command::FetchAvatar { id, full, force } => Some((id, full, force)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        app.apply(Action::OpenChat(chat.into()), &ctx);
+        assert_eq!(
+            requests(&mut commands),
+            [(chat.to_owned(), false, true)],
+            "opening the chat asks for the old picture again"
+        );
+        // The cached copy arrives first, as a forced lookup shows it.
+        events
+            .send(Event::Avatar {
+                id: chat.into(),
+                full: false,
+                path: Some(path.clone()),
+            })
+            .unwrap();
+        app.handle_events();
+        app.apply(Action::OpenChat(chat.into()), &ctx);
+        assert_eq!(
+            requests(&mut commands),
+            [],
+            "a second open within the interval asks nothing"
+        );
+        app.apply(Action::OpenInfo(chat.into()), &ctx);
+        assert_eq!(
+            requests(&mut commands),
+            [(chat.to_owned(), true, true)],
+            "the info panel asks for the full-size picture"
         );
     }
 

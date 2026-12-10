@@ -263,6 +263,11 @@ impl PreviewState {
         self.zoom = 1.0;
     }
 
+    /// Upgrade an open portrait without resetting the user's zoom.
+    pub fn update_profile_picture(&mut self, path: PathBuf) {
+        self.path = Some(path);
+    }
+
     /// The file on screen, when the item has one.
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()

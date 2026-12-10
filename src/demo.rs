@@ -3884,6 +3884,31 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
                 app.dialog = Some(Dialog::Labels);
             }
             "chat-search" => chat_search_sample(app, "engine"),
+            // A search typed without accents finds the words written with
+            // them, and in capitals.
+            "chat-search-accents" => {
+                let chat = SAMPLES[0].id.to_owned();
+                let now = crate::util::now();
+                if let Some(conversation) = app.conversations.get_mut(&chat) {
+                    for (index, (from_me, text)) in [
+                        (false, "Coffee first? The Café Lumière opens at eight ☕"),
+                        (true, "Their crème brûlée is worth the queue"),
+                        (false, "CAFÉ ÀS OITO, then the workshop"),
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    {
+                        conversation.messages.push(message(
+                            &chat,
+                            &format!("zapfast-accents-demo-{index}"),
+                            from_me,
+                            now - 40 + index as i64,
+                            Content::text(text),
+                        ));
+                    }
+                }
+                chat_search_sample(app, "cafe");
+            }
             // Right-to-left previews with emoji.
             "chat-search-rtl" => chat_search_sample(app, "שלום"),
             // The same pane with the day filter open.
@@ -9779,6 +9804,7 @@ mod tests {
             "chat-search",
             "chat-search-day",
             "chat-search-rtl",
+            "chat-search-accents",
             "unread",
             "private",
             "favorites",
@@ -13272,9 +13298,9 @@ mod tests {
         render(app, ctx);
     }
 
-    /// File selection keeps cropping bound to the chosen photo; cancellation drops the complete draft.
+    /// File selection keeps cropping bound to the chosen photo; cancellation keeps the draft.
     #[test]
-    fn attachment_review_switches_files_preserves_cropping_and_discards_caption() {
+    fn attachment_review_switches_files_and_keeps_the_draft_on_discard() {
         let mut app = app();
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
@@ -13331,7 +13357,7 @@ mod tests {
         assert_eq!(app.composer, "Look at these");
         click_review_button(&mut app, &ctx, "Discard attachments");
         assert!(app.pending.is_empty());
-        assert!(app.composer.is_empty(), "Close discards the caption");
+        assert_eq!(app.composer, "Look at these", "Close keeps the draft");
         render(&mut app, &ctx);
         assert!(
             !app.copy_rows.lock().unwrap().is_empty(),
@@ -13352,7 +13378,49 @@ mod tests {
             vec![key(egui::Key::Escape, egui::Modifiers::NONE)],
         );
         assert!(app.pending.is_empty(), "Escape cancels the review too");
-        assert!(app.composer.is_empty(), "Escape discards the caption");
+        assert_eq!(app.composer, "Another caption", "Escape keeps the draft");
+    }
+
+    #[test]
+    fn attachment_review_discard_preserves_mentions_and_reply() {
+        for use_escape in [false, true] {
+            let mut app = app();
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            app.attach(&ctx);
+            app.open_chat = Some(SAMPLES[1].id.into());
+            apply_flags(&mut app, Some("staged"));
+            app.composer = "@Jo".into();
+            app.actions.push(crate::model::Action::InsertMention {
+                id: app.current_chat().unwrap().participants[0].clone(),
+                name: "Jonas".into(),
+                start: 0,
+                end: app.composer.len(),
+            });
+            let quote: crate::model::ReplyTarget = "group-photo".into();
+            app.reply_to = Some(quote.clone());
+            render(&mut app, &ctx);
+
+            let mentions = app.composer_mentions();
+            assert_eq!(mentions.len(), 1, "the fixture inserts a group mention");
+            assert_eq!(app.composer, "@Jonas ");
+            assert!(!app.pending.is_empty());
+            if use_escape {
+                frame_sized(
+                    &mut app,
+                    &ctx,
+                    780.0,
+                    vec![key(egui::Key::Escape, egui::Modifiers::NONE)],
+                );
+            } else {
+                click_review_button(&mut app, &ctx, "Discard attachments");
+            }
+
+            assert!(app.pending.is_empty());
+            assert_eq!(app.composer, "@Jonas ");
+            assert_eq!(app.composer_mentions(), mentions);
+            assert_eq!(app.reply_to.as_ref(), Some(&quote));
+        }
     }
 
     /// A large paste renders without resizing; bounded backend pixels are uploaded on a later frame.
@@ -15106,7 +15174,7 @@ mod tests {
         }
         let requests = app.backend.take_demo_commands();
         for expected in [reactor, "15550000000@s.whatsapp.net"] {
-            assert!(requests.iter().any(|command| matches!(command, crate::backend::Command::FetchAvatar { id, full: false } if id == expected)), "missing avatar request for {expected}");
+            assert!(requests.iter().any(|command| matches!(command, crate::backend::Command::FetchAvatar { id, full: false, .. } if id == expected)), "missing avatar request for {expected}");
         }
         let response = ctx
             .read_response(bubble.with("reactions"))
