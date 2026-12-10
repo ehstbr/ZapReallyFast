@@ -126,7 +126,8 @@ pub fn strip(app: &mut App, ui: &mut egui::Ui) {
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let locale = app.locale;
-                    let hang_up = gettext(locale, "Hang up").into_owned();
+                    let ringing = call.phase == CallPhase::Incoming;
+                    let hang_up = if ringing { gettext(locale, "Decline") } else { gettext(locale, "Hang up") };
                     if theme::icon_button(
                         ui,
                         Icon::PhoneOff,
@@ -137,7 +138,7 @@ pub fn strip(app: &mut App, ui: &mut egui::Ui) {
                     )
                     .clicked()
                     {
-                        app.actions.push(Action::HangupCall);
+                        app.actions.push(if ringing { Action::DeclineCall } else { Action::HangupCall });
                     }
                     let back = gettext(locale, "Return to the call").into_owned();
                     let response = ui.add(
@@ -157,6 +158,29 @@ pub fn strip(app: &mut App, ui: &mut egui::Ui) {
                 });
             });
         });
+}
+
+/// A ringing call the reader put aside remains actionable in its own chat.
+pub(super) fn pending_in_chat(app: &mut App, ui: &mut egui::Ui, chat: &str) {
+    if !app.call_surface_hidden || !app.call_live_here(chat) || app.call_is_private() {
+        return;
+    }
+    let Some(call) = app.call.as_ref().filter(|call| call.phase == CallPhase::Incoming) else {
+        return;
+    };
+    let label = incoming_text(app.locale, call, None);
+    let locale = app.locale;
+    Frame::new().fill(app.palette.surface).inner_margin(8).show(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(label);
+            if ui.add_enabled(!app.call_being_answered(), egui::Button::new(gettext(locale, "Accept").as_ref())).clicked() {
+                app.actions.push(Action::AnswerCall);
+            }
+            if ui.button(gettext(locale, "Decline").as_ref()).clicked() {
+                app.actions.push(Action::DeclineCall);
+            }
+        });
+    });
 }
 
 /// A call that is up, coming up, or just over.
@@ -777,6 +801,11 @@ fn ringing(
             faces(ui, palette, &joined);
         }
     });
+    ui.vertical_centered(|ui| {
+        if ui.button(gettext(locale, "Ignore").as_ref()).clicked() {
+            app.actions.push(Action::LeaveCallSurface);
+        }
+    });
     bottom_row(ui, area, CONTROL + 26.0, |ui| {
         let gap = 72.0;
         ui.spacing_mut().item_spacing.x = gap;
@@ -1264,7 +1293,7 @@ fn image_size(image: &egui::ColorImage) -> Vec2 {
 }
 
 /// The largest rect with `size`'s shape that fits inside `area`, centred.
-fn fit_inside(area: Rect, size: Vec2) -> Rect {
+pub(crate) fn fit_inside(area: Rect, size: Vec2) -> Rect {
     if size.x <= 0.0 || size.y <= 0.0 {
         return area;
     }
@@ -1275,7 +1304,7 @@ fn fit_inside(area: Rect, size: Vec2) -> Rect {
 /// Draws `image` through the kept texture, uploaded only when a new frame
 /// arrived and then in place: the surface also repaints for its timer, and a
 /// texture per repaint would churn GPU memory.
-fn call_texture(
+pub(crate) fn call_texture(
     ui: &egui::Ui,
     kept: &mut Option<crate::app::CallTexture>,
     name: &str,
@@ -1284,17 +1313,15 @@ fn call_texture(
     match kept {
         Some(kept) if std::sync::Arc::ptr_eq(&kept.frame, image) => kept.texture.id(),
         Some(kept) => {
-            kept.texture.set(
-                egui::ImageData::from((**image).clone()),
-                TextureOptions::LINEAR,
-            );
+            kept.texture
+                .set(std::sync::Arc::clone(image), TextureOptions::LINEAR);
             kept.frame = std::sync::Arc::clone(image);
             kept.texture.id()
         }
         None => {
-            let texture = ui
-                .ctx()
-                .load_texture(name, (**image).clone(), TextureOptions::LINEAR);
+            let texture =
+                ui.ctx()
+                    .load_texture(name, std::sync::Arc::clone(image), TextureOptions::LINEAR);
             let id = texture.id();
             *kept = Some(crate::app::CallTexture {
                 texture,

@@ -341,6 +341,10 @@ impl App {
             .retain(|member, _| sending.contains(&member.as_str()));
         self.call_member_textures
             .retain(|member, _| sending.contains(&member.as_str()));
+        let ignored_ring = self.call_surface_hidden && !other_account
+            && self.call.as_ref().is_some_and(|old|
+                old.generation == update.generation && old.phase == CallPhase::Incoming
+            );
         self.call = Some(update);
         self.call_account = Some(account);
         if finished {
@@ -355,7 +359,7 @@ impl App {
             self.drop_call_frames();
             // How a call ended is the reason the surface lingers, but a locked
             // chat still says nothing: its farewell stays behind the bar.
-            self.call_surface_hidden = self.call_is_private();
+            self.call_surface_hidden = ignored_ring || self.call_is_private();
         } else {
             self.call_surface_until = None;
             // A call that has just begun takes the screen, unless its chat is
@@ -534,8 +538,8 @@ impl App {
         }
         let waker = self.waker.clone();
         self.call_notified = Some(call.generation);
-        self.wants_attention = true;
         self.notifications.show(
+            self.locale,
             title,
             body,
             picture,
@@ -599,6 +603,7 @@ impl App {
         let sound = notification_sound(&self.settings, chat_sound, group, false);
         let waker = self.waker.clone();
         self.notifications.show(
+            self.locale,
             title,
             body,
             picture,
@@ -721,6 +726,7 @@ impl App {
                     && self.call_answering != Some(call.generation)
                 {
                     self.call_answering = Some(call.generation);
+                    self.call_surface_hidden = self.call_is_private();
                     self.send_call_command(Command::AnswerCall);
                 }
             }

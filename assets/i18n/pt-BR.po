@@ -4177,3 +4177,42 @@ msgstr "Escuro"
 
 msgid "Messages"
 msgstr "Mensagens"
+
+msgid "Ignore"
+msgstr "Ignorar"
+
+msgid "Choose an account to post from"
+msgstr "Escolha a conta que vai publicar"
+
+msgid "New status"
+msgstr "Novo status"
+
+msgid "My status"
+msgstr "Meu status"
+
+msgid "Type a status"
+msgstr "Escreva um status"
+
+msgid "No updates"
+msgstr "Nenhum status"
+
+msgid "Communities"
+msgstr "Comunidades"
+
+msgid "Search communities or groups"
+msgstr "Pesquisar comunidades ou grupos"
+
+msgid "No communities yet"
+msgstr "Nenhuma comunidade"
+
+msgid "No matching communities"
+msgstr "Nenhuma comunidade encontrada"
+
+msgid "Post status"
+msgstr "Publicar status"
+
+msgid "Updates"
+msgstr "Atualizações"
+
+msgid "Take a photo"
+msgstr "Tirar uma foto"
