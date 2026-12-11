@@ -410,8 +410,7 @@ pub(super) fn paint_account_badge(
 /// they leave the frame, including when two accounts have the same contact.
 pub(super) fn account_sections(app: &mut App, ui: &mut egui::Ui) {
     let selected = app.active;
-    let search = app.communities_search.clone();
-    let mut stop_index = 0;
+
     egui::ScrollArea::vertical().id_salt(("account-sections", app.page == crate::model::Page::Updates)).show(ui, |ui| {
         for index in 0..app.accounts.len() {
             if !app.accounts[index].is_linked() {
@@ -424,11 +423,7 @@ pub(super) fn account_sections(app: &mut App, ui: &mut egui::Ui) {
             let first = app.actions.len();
             ui.push_id(owner.as_str(), |ui| {
                 ui.colored_label(color, name);
-                if app.page == crate::model::Page::Updates {
-                    super::updates::section(app, ui, selected == index);
-                } else {
-                    super::communities::section(app, ui, &search, &mut stop_index);
-                }
+                super::updates::section(app, ui, selected == index);
             });
             let actions = app.actions.split_off(first);
             app.actions.extend(actions.into_iter().map(|action|

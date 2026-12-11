@@ -62,7 +62,7 @@ pub fn full_show(app: &mut App, ui: &mut egui::Ui) {
 /// What the list pane holds under its header: the chats, or on the Calls
 /// tab the call history or the new-call list.
 fn body(app: &mut App, ui: &mut egui::Ui) {
-    if app.global_inbox_selected() && matches!(app.page, Page::Updates | Page::Communities) {
+    if app.global_inbox_selected() && app.page == Page::Updates {
         super::unified_inbox::account_sections(app, ui);
     } else if app.page == Page::Calls {
         super::calls::list(app, ui);

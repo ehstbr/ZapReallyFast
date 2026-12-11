@@ -140,82 +140,99 @@ pub fn paint_card_badge(
 
 /// Left-pane list of all participating communities and their key groups.
 pub fn list(app: &mut App, ui: &mut egui::Ui) {
-    let search = app.communities_search.clone();
-    let mut stop_index = 0;
-    egui::ScrollArea::vertical().id_salt("communities-list").auto_shrink([false, false])
-        .show(ui, |ui| section(app, ui, &search, &mut stop_index));
-}
-
-pub(super) fn section(app: &mut App, ui: &mut egui::Ui, search: &str, stop_index: &mut u16) {
+    let needle = crate::util::search_key(app.communities_search.trim());
+    let selected = app.active;
+    let unified = app.global_inbox_selected();
+    let mut rows = Vec::new();
+    let mut loading = false;
+    let mut has_communities = false;
+    for index in 0..app.accounts.len() {
+        if (unified && !app.accounts[index].is_linked()) || (!unified && index != selected) {
+            continue;
+        }
+        app.active = index;
+        loading |= app.communities_loading;
+        has_communities |= !app.communities.is_empty();
+        for community in &app.communities {
+            if needle.is_empty() || app.name_matches(&community.name, &needle)
+                || visible_subgroups(app, community).iter().any(|sg| app.name_matches(&sg.name, &needle))
+            {
+                rows.push((index, community.clone()));
+            }
+        }
+    }
+    app.active = selected;
+    if unified {
+        rows.sort_by_cached_key(|(_, community)| crate::util::search_key(&community.name));
+    }
     let palette = app.palette;
     let locale = app.locale;
-    if app.communities.is_empty() {
-        if app.communities_loading {
-            widgets::empty_state(
-                ui,
-                &palette,
-                Icon::Users,
-                gettext(locale, "Loading communities").as_ref(),
-                gettext(locale, "Fetching your WhatsApp Communities and subgroups…").as_ref(),
-            );
-        } else {
-            widgets::empty_state(
-                ui,
-                &palette,
-                Icon::Users,
-                gettext(locale, "No communities yet").as_ref(),
-                gettext(
-                    locale,
-                    "Communities you participate in on WhatsApp appear here.",
-                )
-                .as_ref(),
-            );
-        }
-        return;
-    }
-
-    let needle = crate::util::search_key(search.trim());
-    let communities: Vec<CommunityInfo> = app
-        .communities
-        .iter()
-        .filter(|community| {
-            if needle.is_empty() {
-                return true;
+    egui::ScrollArea::vertical()
+        .id_salt(("communities-list", (!unified).then(|| app.account().id.clone())))
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            if rows.is_empty() {
+                empty_list(ui, &palette, locale, loading, has_communities);
+                return;
             }
-            app.name_matches(&community.name, &needle)
-                || visible_subgroups(app, community)
-                    .into_iter()
-                    .any(|sg| app.name_matches(&sg.name, &needle))
-        })
-        .cloned()
-        .collect();
-
-    if communities.is_empty() {
-        widgets::empty_state(
-            ui,
-            &palette,
-            Icon::Search,
-            gettext(locale, "No matching communities").as_ref(),
-            gettext(locale, "Try another community or group name.").as_ref(),
-        );
-        return;
-    }
-
-    ui.spacing_mut().item_spacing.y = 0.0;
-            for (index, community) in communities.iter().enumerate() {
-                if index > 0 {
-                    // A hairline from the text's edge parts one community
-                    // from the next.
-                    let (rect, _) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
+            let mut stop_index = 0;
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for (position, (index, community)) in rows.iter().enumerate() {
+                if position > 0 {
+                    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
                     ui.painter().hline(
                         (rect.left() + row_layout::TEXT_LEFT)..=rect.right(),
                         rect.center().y,
                         Stroke::new(1.0, palette.outline),
                     );
                 }
-                community_rows(app, ui, community, &needle, stop_index);
+                app.active = *index;
+                let owner = app.account().id.clone();
+                let first = app.actions.len();
+                ui.push_id(owner.as_str(), |ui| {
+                    community_rows(app, ui, community, &needle, &mut stop_index);
+                });
+                if unified {
+                    let actions = app.actions.split_off(first);
+                    app.actions.extend(actions.into_iter().map(|action|
+                        Action::AccountListAction(owner.clone(), Box::new(action))
+                    ));
+                }
             }
+            app.active = selected;
+        });
+}
+
+fn empty_list(ui: &mut egui::Ui, palette: &Palette, locale: Locale, loading: bool, has_communities: bool) {
+    if loading {
+        widgets::empty_state(
+            ui,
+            palette,
+            Icon::Users,
+            gettext(locale, "Loading communities").as_ref(),
+            gettext(locale, "Fetching your WhatsApp Communities and subgroups…").as_ref(),
+        );
+    } else if !has_communities {
+        widgets::empty_state(
+            ui,
+            palette,
+            Icon::Users,
+            gettext(locale, "No communities yet").as_ref(),
+            gettext(
+                locale,
+                "Communities you participate in on WhatsApp appear here.",
+            )
+            .as_ref(),
+        );
+    } else {
+        widgets::empty_state(
+            ui,
+            palette,
+            Icon::Search,
+            gettext(locale, "No matching communities").as_ref(),
+            gettext(locale, "Try another community or group name.").as_ref(),
+        );
+    }
 }
 
 fn next_stop(counter: &mut u16, make: fn(u16) -> Stop) -> Stop {
@@ -261,11 +278,15 @@ fn entry_row(app: &mut App, ui: &mut egui::Ui, entry: Entry<'_>) -> egui::Respon
         .tab_stop(entry.stop)
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     theme::reveal_focus(&response);
-    let spoken = if entry.line.is_empty() {
+    let mut spoken = if entry.line.is_empty() {
         entry.title.to_owned()
     } else {
         format!("{}, {}", entry.title, entry.line)
     };
+    if app.global_inbox_selected() {
+        spoken.push_str(" · ");
+        spoken.push_str(&app.account().display_label(app.locale));
+    }
     response.widget_info(|| {
         egui::WidgetInfo::selected(
             egui::Role::Button,
@@ -301,6 +322,12 @@ fn entry_row(app: &mut App, ui: &mut egui::Ui, entry: Entry<'_>) -> egui::Respon
                 .image(ANNOUNCEMENTS_COLOR, 22.0)
                 .paint_at(ui, Rect::from_center_size(lead.center(), Vec2::splat(22.0)));
         }
+    }
+    if app.global_inbox_selected() {
+        let owner = app.account().display_label(app.locale);
+        let size = 20.0;
+        let center = lead.right_bottom() - vec2(size * 0.28, size * 0.28);
+        super::unified_inbox::paint_account_badge(ui, &palette, app.account_mut(), &owner, center, size);
     }
     let left = rect.left() + row_layout::TEXT_LEFT;
     let right = rect.right() - row_layout::RIGHT_INSET;
@@ -446,7 +473,7 @@ fn community_rows(
         let view = ui
             .interact(
                 rect,
-                egui::Id::unique(("community-view-all", &community.id)),
+                egui::Id::unique(("community-view-all", app.account().id.as_str(), &community.id)),
                 Sense::click(),
             )
             .tab_stop(next_stop(stop_index, Stop::CommunityList))
