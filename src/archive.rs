@@ -3420,12 +3420,9 @@ impl Archive {
     pub fn put_status(&self, status: &StatusUpdate) -> Result<()> {
         let mut status = status.clone();
         if let Ok(Some(existing)) = self.status(&status.id)
-            && let (
-                Content::Image { media, .. },
-                Content::Image {
-                    media: downloaded, ..
-                },
-            ) = (&mut status.content, &existing.content)
+            && std::mem::discriminant(&status.content) == std::mem::discriminant(&existing.content)
+            && let Some(downloaded) = existing.content.media()
+            && let Some(media) = status.content.media_mut()
             && media.path.is_none()
         {
             media.path = downloaded.path.clone();
@@ -3505,7 +3502,7 @@ impl Archive {
         let Some(mut status) = self.status(id)? else {
             return Ok(());
         };
-        let Content::Image { media, .. } = &mut status.content else {
+        let Some(media) = status.content.media_mut() else {
             return Ok(());
         };
         media.path = Some(path.to_owned());
@@ -7487,6 +7484,21 @@ pub(crate) mod tests {
                 .and_then(|media| media.path.as_deref()),
             Some(std::path::Path::new("/cache/status-1.jpg"))
         );
+        let mut clip = again;
+        clip.id = "status-video".into();
+        clip.content = Content::Video {
+            caption: Some("caption".into()),
+            media: clip.content.media().unwrap().clone(),
+            seconds: Some(1),
+            gif: false,
+            note: false,
+        };
+        archive.put_status(&clip).expect("video stored");
+        let path = std::path::Path::new("/cache/status-video.mp4");
+        archive.set_status_media_path(&clip.id, path).expect("video cached");
+        archive.put_status(&clip).expect("video redelivered");
+        let cached = archive.status(&clip.id).unwrap().unwrap();
+        assert_eq!(cached.content.media().unwrap().path.as_deref(), Some(path));
         archive
             .prune_statuses(stored.timestamp + 1)
             .expect("pruned");

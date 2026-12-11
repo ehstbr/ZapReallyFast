@@ -5649,3 +5649,9 @@ msgstr "pagamento"
 msgctxt "unsupported message"
 msgid "product"
 msgstr "produto"
+
+msgid "Choose an account"
+msgstr "Escolha uma conta"
+
+msgid "Could not load the video"
+msgstr "Não foi possível carregar o vídeo"

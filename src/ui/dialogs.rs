@@ -487,6 +487,42 @@ fn confirm_lock_chat(app: &mut App, ui: &mut egui::Ui, id: &str) {
     });
 }
 
+fn picker_accounts(app: &mut App, ui: &mut egui::Ui, allow_all: bool) {
+    let palette = app.palette;
+    let locale = app.locale;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(crate::i18n::gettext(locale, "Account").as_ref());
+        if allow_all && app.can_select_global_inbox() && ui.selectable_label(
+            app.picker_account.is_none(), super::unified_inbox::all_accounts(locale)
+        ).clicked() {
+            app.picker_account = None;
+        }
+        for index in 0..app.accounts.len() {
+            let account = &mut app.accounts[index];
+            if !account.is_linked() { continue; }
+            let label = account.display_label(locale);
+            let id = account.id.clone();
+            let selected = app.picker_account.as_ref() == Some(&id);
+            let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(32.0), egui::Sense::click());
+            super::unified_inbox::paint_account_badge(ui, &palette, account, &label, rect.center(), 22.0);
+            if selected { ui.painter().circle_stroke(rect.center(), 15.0, (2.0, palette.accent)); }
+            if response.on_hover_text(&label).clicked() {
+                app.picker_account = Some(id);
+                app.new_contact_to_phone = account.settings.save_contacts_to_phone;
+            }
+        }
+    });
+    if !allow_all {
+        let chosen = app.accounts.iter().find(|a| Some(&a.id) == app.picker_account.as_ref());
+        let label = chosen.map(|a| {
+            let name = a.display_label(locale);
+            a.me.as_deref().and_then(crate::model::phone_of)
+                .map(|number| format!("{name} · {}", crate::util::phone(number))).unwrap_or(name)
+        }).unwrap_or_else(|| crate::i18n::gettext(locale, "Choose an account").into_owned());
+        ui.label(label);
+    }
+}
+
 fn new_chat(app: &mut App, ui: &mut egui::Ui) {
     // Making a group turns the same dialog into its steps.
     if app.new_group.is_some() {
@@ -495,6 +531,15 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
     }
     let palette = app.palette;
     title(ui, app, &crate::i18n::gettext(app.locale, "New chat"));
+    if app.choosing_group_account {
+        picker_accounts(app, ui, false);
+        if let Some(owner) = app.picker_account.clone() {
+            app.choosing_group_account = false;
+            app.actions.push(Action::PickerAction(owner, Box::new(Action::StartNewGroup)));
+        }
+        return;
+    }
+    picker_accounts(app, ui, true);
     let width = ui.available_width();
     let search_hint = crate::i18n::gettext(app.locale, "Search contacts");
     let field = egui::Id::unique("new-chat-search");
@@ -518,27 +563,23 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
         search.request_focus();
     }
     let needle = crate::util::search_key(app.new_chat_search.trim());
-    let contacts = contact_choices(app, &needle);
-    let offer_self = app.offers_self(&needle);
-    if let Some(contact) = contacts
-        .first()
-        .filter(|_| open_first && !needle.is_empty())
-    {
-        let name = app.display_name(&contact.id);
-        app.actions.push(Action::StartChat {
-            id: contact.id.clone(),
-            name,
-            dismiss_dialog: true,
-        });
+    let active = app.active;
+    let mut contacts = Vec::new();
+    let mut selves = Vec::new();
+    for index in 0..app.accounts.len() {
+        let account = &app.accounts[index];
+        if !account.is_linked() || app.picker_account.as_ref().is_some_and(|id| id != &account.id) {
+            continue;
+        }
+        app.active = index;
+        if app.offers_self(&needle) { selves.push(index); }
+        for contact in contact_choices(app, &needle) {
+            contacts.push((crate::util::search_key(&app.display_name(&contact.id)), index, contact));
+        }
     }
-    // The list is as tall as its rows, up to the space the dialog has, so a
-    // search with few matches gives a short list and many give a full one.
-    // Its height comes from this frame's rows, not last frame's size.
-    let listed = if contacts.is_empty() && !offer_self {
-        1
-    } else {
-        contacts.len() + usize::from(offer_self)
-    };
+    app.active = active;
+    contacts.sort_by(|a,b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+    let listed = (contacts.len() + selves.len()).max(1);
     let rows = 2 + listed;
     let spacing = ui.spacing().item_spacing.y;
     let content_height = rows as f32 * theme::ROW_HEIGHT + (rows - 1) as f32 * spacing;
@@ -553,16 +594,22 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
             // yourself", as on the phone.
             let new_group = crate::i18n::gettext(app.locale, "New group");
             if super::chats::action_row(app, ui, Icon::Users, &new_group).clicked() {
-                app.actions.push(Action::StartNewGroup);
+                if let Some(owner) = app.picker_account.clone() {
+                    app.actions.push(Action::PickerAction(owner, Box::new(Action::StartNewGroup)));
+                } else {
+                    app.choosing_group_account = true;
+                }
             }
             let add_contact = crate::i18n::gettext(app.locale, "Add contact");
             if super::chats::action_row(app, ui, Icon::Plus, &add_contact).clicked() {
                 app.actions.push(Action::ShowDialog(Dialog::NewContact));
             }
-            if offer_self {
-                super::chats::self_row(app, ui);
+            let empty = contacts.is_empty() && selves.is_empty();
+            for index in selves {
+                app.active = index;
+                picker_row(app, ui, |app, ui| super::chats::self_row(app, ui));
             }
-            if contacts.is_empty() && !offer_self {
+            if empty {
                 // No row is drawn to forget the one scrolled into view last.
                 ui.ctx()
                     .data_mut(|data| data.remove::<String>(super::chats::revealed_row_id()));
@@ -573,13 +620,27 @@ fn new_chat(app: &mut App, ui: &mut egui::Ui) {
                     palette.secondary,
                 );
             }
-            for (index, contact) in contacts.into_iter().enumerate() {
-                let selected = index == 0 && !needle.is_empty();
-                ui.push_id(&contact.id, |ui| {
-                    super::chats::contact_row(app, ui, &contact, selected)
+            for (position, (_, index, contact)) in contacts.into_iter().enumerate() {
+                app.active = index;
+                let selected = position == 0 && !needle.is_empty();
+                picker_row(app, ui, |app, ui| {
+                    ui.push_id(&contact.id, |ui| super::chats::contact_row(app, ui, &contact, selected));
+                    if selected && open_first {
+                        let name = app.display_name(&contact.id);
+                        app.actions.push(Action::StartChat { id: contact.id, name, dismiss_dialog: true });
+                    }
                 });
             }
+            app.active = active;
         });
+}
+
+fn picker_row(app: &mut App, ui: &mut egui::Ui, draw: impl FnOnce(&mut App, &mut egui::Ui)) {
+    let owner = app.account().id.clone();
+    let first = app.actions.len();
+    ui.push_id(owner.as_str(), |ui| draw(app, ui));
+    let actions = app.actions.split_off(first);
+    app.actions.extend(actions.into_iter().map(|action| Action::PickerAction(owner.clone(), Box::new(action))));
 }
 
 /// The people New chat and New call offer, by name: the contacts and the
@@ -1982,6 +2043,7 @@ fn pair_with_phone(app: &mut App, ui: &mut egui::Ui) {
 fn new_contact(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     title(ui, app, &crate::i18n::gettext(app.locale, "New contact"));
+    ui.add_enabled_ui(!app.new_contact_pending, |ui| picker_accounts(app, ui, false));
     theme::paragraph(
         ui,
         crate::i18n::gettext(
@@ -2031,12 +2093,13 @@ fn new_contact(app: &mut App, ui: &mut egui::Ui) {
                 .desired_width($width)
         };
     }
+    let phone_hint = if app.locale == crate::i18n::Locale::PortugueseBrazil { "+55 37 99999-9999" } else { "+1 555 123 4567" };
     let phone_empty = app.new_contact_phone.is_empty();
     let phone_field = boxed(ui, &mut |ui| {
         let response = ui.add(edit!(
             &mut app.new_contact_phone,
             "new-contact-phone",
-            "+1 555 123 4567",
+            phone_hint,
             f32::INFINITY
         ));
         if !response.has_focus() && phone_empty {
@@ -2093,10 +2156,12 @@ fn new_contact(app: &mut App, ui: &mut egui::Ui) {
         .inner;
     // A leading plus, spaces, hyphens and brackets are formatting; anything
     // else (an extension, a letter) would change the number, so it is refused.
+    let target = app.accounts.iter().find(|a| a.is_linked() && Some(&a.id) == app.picker_account.as_ref());
+    let region = target.and_then(|a| a.me.as_deref()).and_then(crate::model::phone_of).and_then(crate::util::home_region);
     let digits =
-        crate::util::international_phone_with_default(&app.new_contact_phone, app.home_region())
+        crate::util::international_phone_with_default(&app.new_contact_phone, region)
             .unwrap_or_default();
-    let ready = !digits.is_empty() && !app.new_contact_pending;
+    let ready = target.is_some() && !digits.is_empty() && !app.new_contact_pending;
     let named = !app.new_contact_name.trim().is_empty() || !app.new_contact_last.trim().is_empty();
     let submitted =
         (phone_field.lost_focus() || first_field.lost_focus() || last_field.lost_focus())
@@ -2164,19 +2229,19 @@ fn new_contact(app: &mut App, ui: &mut egui::Ui) {
             }
             // Enter saves a named contact or opens an unnamed chat.
             if ready && (save || (submitted && named)) {
-                app.actions.push(Action::NewContact {
+                app.actions.push(Action::PickerAction(app.picker_account.clone().unwrap(), Box::new(Action::NewContact {
                     phone: app.new_contact_phone.clone(),
                     first: app.new_contact_name.trim().to_owned(),
                     last: app.new_contact_last.trim().to_owned(),
                     to_phone,
-                });
+                })));
             } else if ready && (message || submitted) {
-                app.actions.push(Action::NewContact {
+                app.actions.push(Action::PickerAction(app.picker_account.clone().unwrap(), Box::new(Action::NewContact {
                     phone: app.new_contact_phone.clone(),
                     first: String::new(),
                     last: String::new(),
                     to_phone: None,
-                });
+                })));
             }
         });
     });

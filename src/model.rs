@@ -3001,6 +3001,7 @@ pub enum Action {
         sender: ChatId,
     },
     /// Downloads a status picture again from the post's stored protobuf.
+    PlayStatusVideo(String),
     RetryStatusImage {
         id: String,
     },
@@ -3539,6 +3540,7 @@ pub enum Action {
     /// Joins the group of the invite being previewed.
     JoinGroup,
     /// Gives the New chat dialog's contacts check boxes, to make a group.
+    PickerAction(AccountId, Box<Action>),
     StartNewGroup,
     /// Picks someone for the new group, or lets them go.
     ToggleNewGroupMember(ChatId),

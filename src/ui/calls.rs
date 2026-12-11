@@ -470,7 +470,7 @@ fn history_row(
             picture.as_deref(),
         );
     }
-    if global {
+    {
         let owner = app.account().display_label(locale);
         super::unified_inbox::paint_account_badge(
             ui,

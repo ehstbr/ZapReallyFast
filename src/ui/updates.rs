@@ -212,11 +212,11 @@ fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, index: usize, unified: b
     let stamp = crate::util::chat_stamp(locale, group.latest());
     let summary = row_summary(locale, group);
     let name = group.title(locale);
-    let owner = unified.then(|| app.accounts[index].display_label(locale));
+    let owner = app.accounts[index].display_label(locale);
     let mut spoken = format!("{name}, {summary}, {stamp}");
-    if let Some(owner) = &owner {
+    {
         spoken.push_str(" · ");
-        spoken.push_str(owner);
+        spoken.push_str(&owner);
     }
     response.widget_info(|| {
         egui::WidgetInfo::selected(
@@ -269,7 +269,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, index: usize, unified: b
             },
         ),
     );
-    if let Some(owner) = owner {
+    {
         let size = 20.0;
         let center = avatar_rect.right_bottom() - vec2(size * 0.28, size * 0.28);
         super::unified_inbox::paint_account_badge(ui, &palette, &mut app.accounts[index], &owner, center, size);
@@ -380,7 +380,8 @@ fn header(
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                         if let Some((name, id)) = person {
                             let picture = app.avatar(id);
-                            widgets::avatar(ui, &palette, name, id, 40.0, picture.as_deref());
+                            let avatar = widgets::avatar(ui, &palette, name, id, 40.0, picture.as_deref());
+                            super::unified_inbox::owner_badge(app, ui, avatar.rect, false);
                             ui.add_space(4.0);
                         }
                         let width = ui.available_width().max(1.0);
@@ -608,6 +609,55 @@ fn post(
                         );
                     });
                 });
+        }
+        Content::Video { caption, media, .. } => {
+            ui.painter().rect_filled(card, radius, Color32::BLACK);
+            let key = format!("status/{}/{}", app.account().id.as_str(), status.id);
+            let state_id = ui.id().with(&key);
+            let frame_nr = ui.ctx().cumulative_frame_nr();
+            let path = media.path.as_deref().filter(|p| p.is_file());
+            let ready = path.is_some();
+            let entered = ui.ctx().data_mut(|data| {
+                let previous = data.get_temp::<(u64, bool)>(state_id);
+                data.insert_temp(state_id, (frame_nr, ready));
+                previous.is_none_or(|(frame, cached)| frame.saturating_add(1) < frame_nr || cached != ready)
+            });
+            let playback = app.video.status(&key);
+            if entered && ready && playback.is_none() {
+                actions.push(Action::PlayStatusVideo(status.id.clone()));
+            } else if entered && !ready && !status.download_failed {
+                actions.push(Action::RetryStatusImage { id: status.id.clone() });
+            }
+            if let Some(playback) = playback {
+                app.video.saw(&key);
+                if let Some(frame) = playback.frame {
+                    let size = frame.size_vec2();
+                    let scale = (inner.width() / size.x).min(inner.height() / size.y);
+                    let rect = Rect::from_center_size(inner.center(), size * scale);
+                    egui::Image::new((frame.id(), rect.size())).paint_at(ui, rect);
+                    if ui.interact(rect, state_id.with("toggle"), Sense::click()).clicked() {
+                        actions.push(Action::PlayStatusVideo(status.id.clone()));
+                    }
+                } else {
+                    theme::spinner(ui, 22.0, palette.accent);
+                }
+            } else if (!ready && status.download_failed) || (ready && !entered) {
+                ui.add_space(inner.height() * 0.4);
+                ui.label(gettext(locale, "Could not load the video").as_ref());
+                if ui.button(gettext(locale, "Try again").as_ref()).clicked() {
+                    if ready { actions.push(Action::PlayStatusVideo(status.id.clone())); }
+                    else { actions.push(Action::RetryStatusImage { id: status.id.clone() }); }
+                }
+            } else {
+                ui.add_space(inner.height() * 0.4);
+                ui.label(gettext(locale, "Loading…").as_ref());
+            }
+            if let Some(caption) = caption {
+                let text = ui.painter().layout(caption.clone(), theme::regular(15.0), Color32::WHITE, inner.width().max(1.0));
+                let origin = pos2(inner.center().x - text.size().x / 2.0, inner.bottom() - text.size().y);
+                ui.painter().rect_filled(Rect::from_min_size(origin,text.size()).expand(4.0), 4.0, Color32::from_black_alpha(170));
+                ui.painter().galley(origin, text, Color32::WHITE);
+            }
         }
         Content::Image { caption, media, .. } => {
             ui.painter().rect_filled(card, radius, palette.surface);

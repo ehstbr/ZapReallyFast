@@ -323,7 +323,7 @@ fn entry_row(app: &mut App, ui: &mut egui::Ui, entry: Entry<'_>) -> egui::Respon
                 .paint_at(ui, Rect::from_center_size(lead.center(), Vec2::splat(22.0)));
         }
     }
-    if app.global_inbox_selected() {
+    {
         let owner = app.account().display_label(app.locale);
         let size = 20.0;
         let center = lead.right_bottom() - vec2(size * 0.28, size * 0.28);

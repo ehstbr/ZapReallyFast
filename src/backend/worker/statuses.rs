@@ -193,18 +193,20 @@ impl Worker {
         }
         // A status picture downloads like any attachment, into the cache.
         if !already_downloaded && let Some(image) = base.image_message.as_option() {
-            self.download_status_image(&status.id, &sender, image.clone());
+            self.download_status_media(&status.id, &sender, Box::new(image.clone()), image.mimetype.clone(), image.file_length);
         }
         true
     }
 
     /// Downloads a status picture into the media cache, once at a time per
     /// status.
-    pub(super) fn download_status_image(
+    fn download_status_media(
         &mut self,
         id: &str,
         sender: &str,
-        image: wa::message::ImageMessage,
+        attachment: Box<dyn Downloadable>,
+        mime: Option<String>,
+        length: Option<u64>,
     ) {
         if !self.status_downloads.insert(id.to_owned()) {
             return;
@@ -215,17 +217,18 @@ impl Worker {
             let _ = self.archive.set_status_download_failed(id, true);
             return;
         };
+        let _ = self.archive.set_status_download_failed(id, false);
         let dir = self.dirs.media_cache_dir();
         let commands = self.commands.clone();
         let id = id.to_owned();
         let sender = sender.to_owned();
         let session = self.account_session;
         tokio::spawn(async move {
-            let mime = image.mimetype.clone().unwrap_or_default();
+            let mime = mime.unwrap_or_default();
             let path = media_path(&dir, &sender, &id, &mime, None);
             let result = with_attachment_deadline(
-                attachment_deadline(image.file_length),
-                download_attachment(&client, &image, &dir, &path, ATTACHMENT_DOWNLOAD_LIMIT),
+                attachment_deadline(length),
+                download_attachment(&client, attachment.as_ref(), &dir, &path, ATTACHMENT_DOWNLOAD_LIMIT),
             )
             .await;
             let _ = commands.send(Command::StatusDownloaded {
@@ -242,24 +245,23 @@ impl Worker {
         let Some(status) = self.archive.status(&id).ok().flatten() else {
             return;
         };
-        let image = self
-            .archive
-            .status_raw(&id)
-            .ok()
-            .flatten()
-            .and_then(|raw| wa::Message::decode_from_slice(&raw).ok())
-            .and_then(|message| {
-                message
-                    .get_base_message()
-                    .image_message
-                    .as_option()
-                    .cloned()
-            });
-        let Some(image) = image else {
-            return;
-        };
-        let sender = status.sender.clone();
-        self.download_status_image(&id, &sender, image);
+        let message = self.archive.status_raw(&id).ok().flatten()
+            .and_then(|raw| wa::Message::decode_from_slice(&raw).ok());
+        if let Some(message) = message {
+            let base = message.get_base_message();
+            if let Some(video) = base.video_message.as_option().or(base.ptv_message.as_option()) {
+                self.download_status_media(&id, &status.sender, Box::new(video.clone()), video.mimetype.clone(), video.file_length);
+                self.emit_statuses();
+                return;
+            }
+            if let Some(image) = base.image_message.as_option() {
+                self.download_status_media(&id, &status.sender, Box::new(image.clone()), image.mimetype.clone(), image.file_length);
+                self.emit_statuses();
+                return;
+            }
+        }
+        let _ = self.archive.set_status_download_failed(&id, true);
+        self.emit_statuses();
     }
 
     /// Files a downloaded status picture, or records that it failed.

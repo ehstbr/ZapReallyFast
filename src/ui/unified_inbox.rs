@@ -385,6 +385,14 @@ fn row(app: &mut App, ui: &mut egui::Ui, key: &InboxChatId, compact: bool, heigh
     }
 }
 
+pub(super) fn owner_badge(app: &mut App, ui: &egui::Ui, avatar: Rect, left: bool) {
+    let palette = app.palette;
+    let owner = app.account().display_label(app.locale);
+    let size = (avatar.width() * 0.4).clamp(12.0, 20.0);
+    let x = if left { avatar.left() + size * 0.28 } else { avatar.right() - size * 0.28 };
+    paint_account_badge(ui, &palette, app.account_mut(), &owner, egui::pos2(x, avatar.bottom() - size * 0.28), size);
+}
+
 pub(super) fn paint_account_badge(
     ui: &egui::Ui,
     palette: &theme::Palette,

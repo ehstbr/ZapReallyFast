@@ -613,6 +613,9 @@ pub struct App {
     pub chat_lock_entry: String,
     pub chat_lock_confirm: String,
     pub chat_lock_error: bool,
+    status_playback: Option<(AccountId, String, usize, String)>,
+    pub picker_account: Option<AccountId>,
+    pub choosing_group_account: bool,
     pub new_chat_search: String,
     /// Last answer from the slow code verifier, keyed by what was checked.
     chat_lock_check: std::cell::RefCell<Option<(String, Option<String>, bool)>>,
@@ -1716,6 +1719,9 @@ impl App {
             chat_lock_entry: String::new(),
             chat_lock_confirm: String::new(),
             chat_lock_error: false,
+            status_playback: None,
+            picker_account: None,
+            choosing_group_account: false,
             new_chat_search: String::new(),
             chat_lock_check: Default::default(),
             message_receipts: None,
@@ -8027,6 +8033,7 @@ impl App {
                     &action,
                     Action::OpenUnifiedChat { .. }
                         | Action::UnifiedChatMenu { .. }
+                        | Action::PickerAction(..)
                         | Action::AccountListAction(..)
                         | Action::SetInboxScope(_)
                         | Action::SetSettingsAccount(_)
@@ -8430,6 +8437,15 @@ impl App {
                 self.mark_settings_dirty();
             }
             Action::SetUnifiedFilter(filter) => self.unified_filter = filter,
+            Action::PickerAction(owner, action) => {
+                if !self.accounts.iter().any(|a| a.id == owner && a.is_linked()) {
+                    return;
+                }
+                let dialog = self.dialog.clone();
+                self.switch_account(&owner);
+                self.dialog = dialog;
+                self.apply(*action, ctx);
+            }
             Action::AccountListAction(account, action) => {
                 if self.global_inbox_selected()
                     && (matches!(self.page, Page::Calls | Page::Updates | Page::Communities) || self.show_starred)
@@ -8574,6 +8590,18 @@ impl App {
                     path,
                     caption,
                 });
+            }
+            Action::PlayStatusVideo(id) => {
+                if self.page != Page::Updates || self.status_composing { return; }
+                let Some(sender) = self.status_viewer.clone() else { return; };
+                let Some(path) = self.statuses.iter().find(|s| s.id == id && s.sender == sender)
+                    .and_then(|s| s.content.media()).and_then(|m| m.path.clone()) else { return; };
+                self.player.stop();
+                self.voice_wanted = None;
+                self.video_chat = None;
+                let key = format!("status/{}/{}", self.account().id.as_str(), id);
+                self.video.toggle(&key, &path);
+                self.status_playback = Some((self.account().id.clone(), sender, self.status_index, key));
             }
             Action::RetryStatusImage { id } => {
                 self.backend.send(Command::RetryStatusImage { id });
@@ -10245,7 +10273,11 @@ impl App {
                 if dialog == Dialog::BlockedContacts {
                     self.backend.send(Command::FetchBlocklist);
                 }
+                if dialog == Dialog::NewChat || (dialog == Dialog::NewContact && self.dialog != Some(Dialog::NewChat)) {
+                    self.picker_account = (!self.global_inbox_selected()).then(|| self.account().id.clone());
+                }
                 if dialog == Dialog::NewChat {
+                    self.choosing_group_account = false;
                     self.new_chat_search.clear();
                     self.new_group = None;
                 }
@@ -10284,7 +10316,9 @@ impl App {
                     self.pair_phone.clear();
                 }
                 if dialog == Dialog::NewContact {
-                    self.new_contact_to_phone = self.account().settings.save_contacts_to_phone;
+                    self.new_contact_to_phone = self.accounts.iter()
+                        .find(|a| Some(&a.id) == self.picker_account.as_ref())
+                        .unwrap_or(self.account()).settings.save_contacts_to_phone;
                     self.new_contact_phone.clear();
                     self.new_contact_name.clear();
                     self.new_contact_last.clear();
@@ -12130,7 +12164,16 @@ impl App {
     /// Shows the playing video's frames, stops it once its chat is left, and
     /// hands a video it cannot decode to the system player.
     fn tick_video(&mut self, ctx: &egui::Context) {
-        if self.video.message().is_some() && self.video_chat != self.open_chat {
+        if let Some((owner, sender, index, key)) = &self.status_playback {
+            if self.video.message() != Some(key.as_str()) {
+                self.status_playback = None;
+            } else if self.page != Page::Updates || self.status_composing || &self.account().id != owner
+                || self.status_viewer.as_ref() != Some(sender) || self.status_index != *index {
+                self.video.stop();
+                self.status_playback = None;
+            }
+        }
+        if self.status_playback.is_none() && self.video.message().is_some() && self.video_chat != self.open_chat {
             self.video.stop();
         }
         // The viewer shows the open chat's media, and leaves with it. A
@@ -12145,8 +12188,9 @@ impl App {
         }
         // Larger frames while the viewer shows the clip, the bubble's size
         // otherwise. Only a clip on the viewer plays while it is open.
-        self.video.set_expanded(self.image_preview.is_some());
+        self.video.set_expanded(self.image_preview.is_some() || self.status_playback.is_some());
         if let Some(crate::video::Notice::Unsupported(path)) = self.video.poll(ctx) {
+            if self.status_playback.take().is_some() { return; }
             self.toast(crate::i18n::gettext(
                 self.locale,
                 "This video opens in your system player",

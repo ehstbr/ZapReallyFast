@@ -1077,7 +1077,7 @@ const ACCOUNT_BADGE: f32 = 20.0;
 /// words inside a bubble drawn from its side and fill. Clicking opens its chat
 /// at the message; right-clicking the bubble opens the chat's own menu.
 fn starred_row(
-    app: &App,
+    app: &mut App,
     ui: &mut egui::Ui,
     palette: &Palette,
     message: &Message,
@@ -1143,13 +1143,15 @@ fn starred_row(
         &title,
         theme::medium(14.0),
         palette.text,
-        width - 140.0,
+        width - 164.0,
         1,
     );
+    let owner = app.account().display_label(app.locale);
+    super::unified_inbox::paint_account_badge(ui, palette, app.account_mut(), &owner, pos2(rect.left() + 24.0, rect.top() + 14.0), 16.0);
     name_line.paint(
         ui,
         pos2(
-            rect.left() + 16.0,
+            rect.left() + 40.0,
             rect.top() + 14.0 - name_line.size().y / 2.0,
         ),
         palette.text,
@@ -1699,6 +1701,7 @@ fn hit_row(app: &mut App, ui: &mut egui::Ui, hit: &Message) {
             &hit.chat,
             picture.as_deref(),
         );
+        super::unified_inbox::owner_badge(app, ui, avatar_rect, false);
         let left = rect.left() + 76.0;
         let right = rect.right() - 14.0;
         let stamp_galley = ui.painter().layout_no_wrap(
@@ -1766,6 +1769,10 @@ fn hit_row(app: &mut App, ui: &mut egui::Ui, hit: &Message) {
 pub(super) fn contact_row(app: &mut App, ui: &mut egui::Ui, contact: &Contact, selected: bool) {
     let name = app.display_name(&contact.id);
     let detail = crate::model::phone_of(&contact.id).map(crate::util::phone);
+    let detail = if app.dialog == Some(crate::model::Dialog::NewChat) {
+        let owner = app.account().display_label(app.locale);
+        Some(detail.map_or_else(|| owner.clone(), |phone| format!("{phone} · {owner}")))
+    } else { detail };
     if person_row(app, ui, &contact.id, &name, detail.as_deref(), selected).clicked() {
         app.actions.push(Action::StartChat {
             id: contact.id.clone(),
@@ -1877,6 +1884,7 @@ fn person_row(
             Rect::from_center_size(pos2(rect.left() + 38.0, rect.center().y), Vec2::splat(48.0));
         let picture = app.avatar(id);
         widgets::paint_avatar(ui, &palette, avatar_rect, name, id, picture.as_deref());
+        super::unified_inbox::owner_badge(app, ui, avatar_rect, false);
         let left = rect.left() + 76.0;
         let name_line = widgets::line(
             ui,
@@ -1964,6 +1972,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
                 pinned: chat.pinned,
             },
         );
+        super::unified_inbox::owner_badge(app, ui, row_avatar(rect), chat.disappearing_timer().is_some());
         let mut x = left;
         let typing = app.typing_in(&chat.id);
         let preview = if !typing.is_empty() {
@@ -2590,6 +2599,7 @@ fn compact_row(app: &mut App, ui: &mut egui::Ui, chat: &Chat, reveal: bool) -> e
         if chat.disappearing_timer().is_some() {
             widgets::paint_disappearing_badge(ui, &palette, avatar_rect);
         }
+        super::unified_inbox::owner_badge(app, ui, avatar_rect, true);
         if selected {
             // A short accent bar stands in for the selected row's background.
             ui.painter().rect_filled(
