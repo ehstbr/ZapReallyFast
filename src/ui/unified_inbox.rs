@@ -405,31 +405,3 @@ pub(super) fn paint_account_badge(
         egui::Stroke::new(1.5, account_accent(account, palette)),
     );
 }
-
-/// Each section draws with its owner's data. Clicks retain that owner when
-/// they leave the frame, including when two accounts have the same contact.
-pub(super) fn account_sections(app: &mut App, ui: &mut egui::Ui) {
-    let selected = app.active;
-
-    egui::ScrollArea::vertical().id_salt(("account-sections", app.page == crate::model::Page::Updates)).show(ui, |ui| {
-        for index in 0..app.accounts.len() {
-            if !app.accounts[index].is_linked() {
-                continue;
-            }
-            let owner = app.accounts[index].id.clone();
-            let name = app.accounts[index].display_label(app.locale);
-            let color = account_accent(&app.accounts[index], &app.palette);
-            app.active = index;
-            let first = app.actions.len();
-            ui.push_id(owner.as_str(), |ui| {
-                ui.colored_label(color, name);
-                super::updates::section(app, ui, selected == index);
-            });
-            let actions = app.actions.split_off(first);
-            app.actions.extend(actions.into_iter().map(|action|
-                Action::AccountListAction(owner.clone(), Box::new(action))
-            ));
-        }
-    });
-    app.active = selected;
-}

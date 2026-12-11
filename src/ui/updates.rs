@@ -137,48 +137,41 @@ pub fn row_id(sender: &str) -> egui::Id {
 
 /// The list pane under the header: one row per poster.
 pub fn list(app: &mut App, ui: &mut egui::Ui) {
-    egui::ScrollArea::vertical().id_salt("status-list").auto_shrink([false, false])
-        .show(ui, |ui| section(app, ui, true));
-}
-
-pub(super) fn section(app: &mut App, ui: &mut egui::Ui, active: bool) {
-    let palette = app.palette;
-    schedule_expiry(ui.ctx(), &app.statuses);
-    let groups = grouped(&app.statuses);
-    let mut actions = Vec::new();
-    ui.spacing_mut().item_spacing.y = 0.0;
-            if groups.is_empty() {
-                let (title, body) = if app.statuses_loaded {
-                    (
-                        gettext(app.locale, "No updates"),
-                        gettext(
-                            app.locale,
-                            "Status updates from your contacts, and the ones you post, appear here for 24 hours.",
-                        ),
-                    )
+    let unified = app.global_inbox_selected();
+    let mut loaded = true;
+    let mut rows = Vec::new();
+    for (index, account) in app.accounts.iter().enumerate() {
+        if (unified && !account.is_linked()) || (!unified && index != app.active) {
+            continue;
+        }
+        loaded &= account.statuses_loaded;
+        schedule_expiry(ui.ctx(), &account.statuses);
+        rows.extend(grouped(&account.statuses).into_iter().map(|group| (index, group)));
+    }
+    if unified {
+        rows.sort_by_key(|(_, group)| std::cmp::Reverse((group.ours(), group.latest())));
+    }
+    let scope = (!unified).then(|| app.account().id.clone());
+    egui::ScrollArea::vertical()
+        .id_salt(("status-list", scope))
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            if rows.is_empty() {
+                let (title, body) = if loaded {
+                    (gettext(app.locale, "No updates"), gettext(app.locale,
+                        "Status updates from your contacts, and the ones you post, appear here for 24 hours."))
                 } else {
-                    (
-                        gettext(app.locale, "Loading…"),
-                        gettext(app.locale, "Reading this account's status updates."),
-                    )
+                    (gettext(app.locale, "Loading…"), gettext(app.locale, "Reading status updates."))
                 };
-                Frame::new()
-                    .inner_margin(Margin::symmetric(24, 0))
-                    .show(ui, |ui| {
-                        widgets::empty_state(
-                            ui,
-                            &palette,
-                            Icon::CircleDashed,
-                            title.as_ref(),
-                            body.as_ref(),
-                        );
-                    });
-                return;
+                Frame::new().inner_margin(Margin::symmetric(24, 0)).show(ui, |ui| {
+                    widgets::empty_state(ui, &app.palette, Icon::CircleDashed, &title, &body);
+                });
             }
-            for group in &groups {
-                row(app, ui, group, active, &mut actions);
+            for (index, group) in &rows {
+                row(app, ui, group, *index, unified);
             }
-    app.actions.extend(actions);
+        });
 }
 
 /// What a poster's row says under their name: how many posts, and how many
@@ -192,6 +185,7 @@ fn row_summary(locale: Locale, group: &Group) -> String {
     };
     match group.unseen() {
         0 => summary,
+        1 => format!("{summary} · {}", gettext(locale, "1 new")),
         unseen => format!(
             "{summary} · {}",
             gettext(locale, "{count} new").replace("{count}", &unseen.to_string())
@@ -202,23 +196,28 @@ fn row_summary(locale: Locale, group: &Group) -> String {
 /// One poster's row, laid out as a chat row is: their picture with a ring
 /// (the accent's while something is unseen), their name, what they posted,
 /// and when.
-fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, active: bool, actions: &mut Vec<Action>) {
+fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, index: usize, unified: bool) {
     use super::chats::row_layout as layout;
     let palette = app.palette;
     let locale = app.locale;
     let selected =
-        active && app.status_viewer.as_deref() == Some(group.sender.as_str()) && !app.status_composing;
+        index == app.active && app.status_viewer.as_deref() == Some(group.sender.as_str()) && !app.status_composing;
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(vec2(width, theme::ROW_HEIGHT), Sense::hover());
     let response = ui
-        .interact(rect, if app.global_inbox_selected() { row_id(&group.sender).with(app.account().id.as_str()) } else { row_id(&group.sender) }, Sense::click())
+        .interact(rect, if unified { row_id(&group.sender).with(app.accounts[index].id.as_str()) } else { row_id(&group.sender) }, Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     theme::reveal_focus(&response);
     let unseen = group.unseen() > 0;
     let stamp = crate::util::chat_stamp(locale, group.latest());
     let summary = row_summary(locale, group);
     let name = group.title(locale);
-    let spoken = format!("{name}, {summary}, {stamp}");
+    let owner = unified.then(|| app.accounts[index].display_label(locale));
+    let mut spoken = format!("{name}, {summary}, {stamp}");
+    if let Some(owner) = &owner {
+        spoken.push_str(" · ");
+        spoken.push_str(owner);
+    }
     response.widget_info(|| {
         egui::WidgetInfo::selected(
             egui::Role::Button,
@@ -228,7 +227,13 @@ fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, active: bool, actions: &
         )
     });
     if response.clicked() {
-        actions.push(Action::OpenStatusSender(group.sender.clone()));
+        let action = Action::OpenStatusSender(group.sender.clone());
+        let action = if unified {
+            Action::AccountListAction(app.accounts[index].id.clone(), Box::new(action))
+        } else {
+            action
+        };
+        app.actions.push(action);
     }
     if !ui.is_rect_visible(rect) {
         return;
@@ -242,7 +247,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, active: bool, actions: &
         pos2(rect.left() + layout::AVATAR_CENTER, rect.center().y),
         Vec2::splat(layout::AVATAR),
     );
-    let picture = app.avatar(&group.sender);
+    let picture = app.accounts[index].avatar(&group.sender);
     widgets::paint_avatar(
         ui,
         &palette,
@@ -264,6 +269,11 @@ fn row(app: &mut App, ui: &mut egui::Ui, group: &Group, active: bool, actions: &
             },
         ),
     );
+    if let Some(owner) = owner {
+        let size = 20.0;
+        let center = avatar_rect.right_bottom() - vec2(size * 0.28, size * 0.28);
+        super::unified_inbox::paint_account_badge(ui, &palette, &mut app.accounts[index], &owner, center, size);
+    }
     let left = rect.left() + layout::TEXT_LEFT;
     let right = rect.right() - layout::RIGHT_INSET;
     let (stamp_color, line_color) = if unseen {
@@ -947,6 +957,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["a-old", "a-new"]
         );
+        assert_eq!(row_summary(Locale::PortugueseBrazil, ada), "2 atualizações · 1 nova");
         assert_eq!(ada.unseen(), 1);
         assert_eq!(ada.latest(), now - 100);
     }
