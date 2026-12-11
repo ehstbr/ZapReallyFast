@@ -254,7 +254,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
         if fits {
             area = area.vertical_scroll_offset(0.0);
         }
-        area.show(ui, |ui| {
+        let rail = crate::app::ScrollPane::Rail;
+        let carried = app.scroll_route.take(rail);
+        let output = area.show(ui, |ui| {
+            if !fits && carried != 0.0 {
+                ui.scroll_with_delta_animation(vec2(0.0, carried), egui::style::ScrollAnimation::none());
+            }
             // Keep the usual spacing in a tall window. In a short one
             // the content keeps its minimum height and scrolls instead
             // of leaving the bottom buttons beyond the window.
@@ -297,6 +302,11 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
                 super::accounts::avatar_button(app, ui, AVATAR).tab_stop(Stop::Profile);
             });
         });
+        if !fits {
+            // Register after the avatar list so a gesture starting on a chat
+            // belongs to the list; a gesture starting on a button stays here.
+            app.scroll_route.place(rail, output.inner_rect);
+        }
     });
     let rect = response.response.rect;
     ui.ctx().data_mut(|data| data.insert_temp(rect_id(), rect));

@@ -63,6 +63,8 @@ pub struct CallTexture {
 pub enum ScrollPane {
     /// The chat list, or the rail's avatars while the list is hidden.
     Chats,
+    /// The navigation controls when a short window scrolls the rail.
+    Rail,
     /// The open chat's messages.
     Messages,
 }
@@ -12118,7 +12120,7 @@ impl App {
         // The viewer shows the open chat's media, and leaves with it. A
         // profile picture belongs to no chat and stays until closed (#1299).
         if self.image_preview.as_ref().is_some_and(|preview| {
-            !preview.stands_alone() && self.open_chat.as_deref() != Some(preview.chat())
+            !preview.chat().is_empty() && self.open_chat.as_deref() != Some(preview.chat())
         }) {
             self.image_preview = None;
             self.viewer_media.clear();

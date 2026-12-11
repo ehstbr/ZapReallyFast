@@ -23334,6 +23334,7 @@ mod tests {
                 let ctx = egui::Context::default();
                 app.attach(&ctx);
                 apply_flags(&mut app, Some("settings"));
+                app.settings_account = Some(app.account().id.clone());
                 let me = app.me.clone().expect("the demo is linked");
                 let phone = crate::model::phone_of(&me)
                     .map(crate::util::phone)
@@ -23365,6 +23366,7 @@ mod tests {
                 let find = |text: &str| {
                     drawn
                         .iter()
+                        .rev()
                         .find(|(drawn, _)| drawn == text)
                         .map(|(_, rect)| *rect)
                         .unwrap_or_else(|| panic!("{locale:?} at {width}: {text:?} is not drawn"))
