@@ -251,15 +251,19 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
             .auto_shrink([false, false])
             .min_scrolled_height(0.0)
             .vscroll(!fits);
-        if fits {
-            area = area.vertical_scroll_offset(0.0);
-        }
         let rail = crate::app::ScrollPane::Rail;
         let carried = app.scroll_route.take(rail);
+        if fits {
+            area = area.vertical_scroll_offset(0.0);
+        } else if carried != 0.0 {
+            let id = ui.make_persistent_id(egui::IdSalt::new("navigation-rail"));
+            let offset = egui::scroll_area::State::load(ui.ctx(), id)
+                .unwrap_or_default()
+                .clamped_offset()
+                .y;
+            area = area.vertical_scroll_offset((offset - carried).max(0.0));
+        }
         let output = area.show(ui, |ui| {
-            if !fits && carried != 0.0 {
-                ui.scroll_with_delta_animation(vec2(0.0, carried), egui::style::ScrollAnimation::none());
-            }
             // Keep the usual spacing in a tall window. In a short one
             // the content keeps its minimum height and scrolls instead
             // of leaving the bottom buttons beyond the window.

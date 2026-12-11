@@ -158,7 +158,11 @@ impl ScrollRoute {
         let Some(owner) = self.owner else {
             return;
         };
-        if under != Some(owner) && self.placed.iter().any(|(pane, _)| *pane == owner) {
+        // Route the outer rail explicitly even while the pointer stays on it.
+        // Its nested chat list can move under the pointer during the gesture.
+        if (owner == ScrollPane::Rail || under != Some(owner))
+            && self.placed.iter().any(|(pane, _)| *pane == owner)
+        {
             let delta = ctx.input_mut(|input| std::mem::take(&mut input.smooth_scroll_delta.y));
             if delta != 0.0 {
                 self.carry = Some((owner, delta));
