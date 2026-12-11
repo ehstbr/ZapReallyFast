@@ -34,8 +34,8 @@ pub fn avatar_button(app: &mut App, ui: &mut egui::Ui, size: f32) -> egui::Respo
         .me_name
         .clone()
         .unwrap_or_else(|| gettext(app.locale, "You").into_owned());
-    let picture = app.avatar(&me);
     let label = gettext(app.locale, "Switch account");
+    let global = app.is_linked() && app.global_inbox_selected();
     let scope_label = unified_inbox::all_accounts(app.locale);
     let response = ui
         .push_id(button_id(), |ui| {

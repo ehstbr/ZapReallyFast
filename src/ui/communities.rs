@@ -791,7 +791,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         .collect();
 
                     if !joined.is_empty() {
-                        section(
+                        section_heading(
                             ui,
                             &palette,
                             &format!("{} ({})", gettext(locale, "Groups you're in"), joined.len()),
@@ -803,7 +803,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     }
 
                     if !unjoined.is_empty() {
-                        section(
+                        section_heading(
                             ui,
                             &palette,
                             &format!(
@@ -825,7 +825,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
 const SECTION_GAP: f32 = 16.0;
 
 /// A section's title in the overview, its room above it.
-fn section(ui: &mut egui::Ui, palette: &Palette, label: &str) {
+fn section_heading(ui: &mut egui::Ui, palette: &Palette, label: &str) {
     ui.add_space(SECTION_GAP);
     theme::text(ui, label, theme::semibold(13.5), palette.secondary);
     ui.add_space(4.0);

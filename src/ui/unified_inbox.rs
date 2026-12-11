@@ -176,6 +176,7 @@ pub(super) fn search_and_filters(app: &mut App, ui: &mut egui::Ui) {
     let width = ui.available_width();
     let response = widgets::search_field(
         ui,
+        app.locale,
         &palette,
         egui::Id::unique("unified-chat-search"),
         &mut app.unified_search,
