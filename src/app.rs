@@ -10691,11 +10691,9 @@ impl App {
             }
             Action::FocusMessages => {
                 if self.current_chat().is_some() {
-                    // The Calls tab keeps its history beside the chat, as
-                    // when a chat opens there, unless a narrow window shows
-                    // only the history; every other page gives way to the
-                    // chats.
-                    if self.page != Page::Calls || (crate::ui::narrow(ctx) && !self.call_picked()) {
+                    // Focus the visible conversation. A parked chat must
+                    // be shown on the Chats page before it can take focus.
+                    if !self.chat_view() {
                         self.page = Page::Chats;
                     }
                     self.focus_search = false;

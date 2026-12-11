@@ -7916,7 +7916,7 @@ mod tests {
         );
     }
 
-    /// The Calls tab keeps the open chat beside its history. Alt+2 moves to
+    /// The Calls tab shows the picked conversation beside its history. Alt+2 moves to
     /// that chat's list there and leaves the history on screen, the list's
     /// keys walk it as on the chats' page, and Escape returns to the chats
     /// with the list still focused. A narrow window showing only the history
@@ -7929,6 +7929,8 @@ mod tests {
         let chat = app.open_chat.clone().unwrap();
         let list = crate::ui::conversation::messages_list_id(&chat);
         app.page = crate::model::Page::Calls;
+        let selected = app.open_chat.clone().unwrap();
+        app.picked_call = Some((selected, "picked-call".into()));
         render(&mut app, &ctx);
         press_key(&mut app, &ctx, egui::Key::Num2, messages_shortcut());
         assert_eq!(app.page, crate::model::Page::Calls, "the history stays");
@@ -7943,6 +7945,7 @@ mod tests {
 
         // Narrow, the Calls tab shows only its history beside a chat that
         // was not picked from it.
+        app.picked_call = None;
         app.page = crate::model::Page::Calls;
         let mut output = ctx.run_ui(
             egui::RawInput {
@@ -9466,7 +9469,7 @@ mod tests {
         );
     }
 
-    /// The Calls tab keeps the open chat beside its history, and the list's
+    /// The Calls tab shows the picked conversation beside its history, and the list's
     /// current message takes its keys there as on the chats' page. A narrow
     /// window that shows only the history has no list on screen: there the
     /// keys act on no message.
@@ -9476,6 +9479,8 @@ mod tests {
         let ctx = egui::Context::default();
         app.attach(&ctx);
         app.page = crate::model::Page::Calls;
+        let selected = app.open_chat.clone().unwrap();
+        app.picked_call = Some((selected, "picked-call".into()));
         render(&mut app, &ctx);
         let chat = focus_fixture_message(&mut app, &ctx, Content::text("Fixture forward"));
         assert_eq!(app.page, crate::model::Page::Calls, "the history stays");
@@ -9492,6 +9497,7 @@ mod tests {
 
         // Narrow, the Calls tab shows only its history beside a chat that
         // was not picked from it.
+        app.picked_call = None;
         app.dialog = None;
         let narrow = |app: &mut App, events: Vec<egui::Event>| {
             let mut output = ctx.run_ui(
