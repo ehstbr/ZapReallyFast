@@ -81,6 +81,55 @@ impl Worker {
             self.canonical(&info.source.sender)
         };
         let from_me = info.source.is_from_me || self.is_me(&sender);
+        if self.file_status(
+            message, &info.id, sender, from_me, info.timestamp.as_secs(), Some(&info.push_name),
+        ) {
+            self.emit_statuses();
+        }
+    }
+
+    /// Companion history carries still-live stories separately from chat conversations.
+    pub(super) fn import_status_history(&mut self, entries: Vec<wa::WebMessageInfo>) {
+        let cutoff = crate::util::now() - STATUS_LIFE_SECS;
+        let mut changed = false;
+        for entry in entries {
+            let Some(timestamp) = entry.message_timestamp.and_then(|t| i64::try_from(t).ok()) else {
+                continue;
+            };
+            if timestamp <= cutoff {
+                continue;
+            }
+            let (Some(key), Some(body)) = (entry.key.as_option(), entry.message.as_option()) else {
+                continue;
+            };
+            let Some(id) = key.id.as_deref().filter(|id| !id.is_empty()) else {
+                continue;
+            };
+            let from_me = key.from_me.unwrap_or(false);
+            let sender = if from_me {
+                self.me()
+            } else if let Some(peer) = entry.participant.as_deref().filter(|p| !p.is_empty())
+                .or(key.participant.as_deref().filter(|p| !p.is_empty())) {
+                self.canonical_str(peer)
+            } else {
+                continue;
+            };
+            changed |= self.file_status(body, id, sender, from_me, timestamp, entry.push_name.as_deref());
+        }
+        if changed {
+            self.emit_statuses();
+        }
+    }
+
+    fn file_status(
+        &mut self,
+        message: &wa::Message,
+        id: &str,
+        sender: String,
+        from_me: bool,
+        timestamp: i64,
+        push_name: Option<&str>,
+    ) -> bool {
         let base = message.get_base_message();
         // A revoke takes the post back; a reaction is not part of the feed.
         if let Some(protocol) = base.protocol_message.as_option() {
@@ -88,19 +137,19 @@ impl Worker {
                 && let Some(target) = protocol.key.as_option().and_then(|key| key.id.clone())
             {
                 let _ = self.archive.remove_status(&target);
-                self.emit_statuses();
+                return true;
             }
-            return;
+            return false;
         }
         if base.reaction_message.is_set() || base.enc_reaction_message.is_set() {
-            return;
+            return false;
         }
         let background = base
             .extended_text_message
             .as_option()
             .and_then(|text| text.background_argb);
         let Some(content) = classify(message) else {
-            return;
+            return false;
         };
         // The feed shows text, pictures and clips; anything else WhatsApp
         // adds later is kept as its user-facing description.
@@ -114,19 +163,18 @@ impl Worker {
         // The picture already in the archive stays, however this copy came.
         let already_downloaded = self
             .archive
-            .status(&info.id)
+            .status(id)
             .ok()
             .flatten()
             .and_then(|stored| stored.content.media().and_then(|media| media.path.clone()))
             .is_some();
-        let sender_name = (!info.push_name.is_empty())
-            .then(|| info.push_name.to_string())
+        let sender_name = push_name.filter(|s| !s.is_empty()).map(str::to_owned)
             .or_else(|| self.name_for(&sender));
         let status = StatusUpdate {
-            id: info.id.to_string(),
+            id: id.to_owned(),
             sender: sender.clone(),
             sender_name,
-            timestamp: info.timestamp.as_secs(),
+            timestamp,
             from_me,
             content,
             background,
@@ -135,7 +183,7 @@ impl Worker {
         };
         if let Err(error) = self.archive.put_status(&status) {
             log::warn!("could not store a status update: {error}");
-            return;
+            return false;
         }
         if let Err(error) = self
             .archive
@@ -147,7 +195,7 @@ impl Worker {
         if !already_downloaded && let Some(image) = base.image_message.as_option() {
             self.download_status_image(&status.id, &sender, image.clone());
         }
-        self.emit_statuses();
+        true
     }
 
     /// Downloads a status picture into the media cache, once at a time per

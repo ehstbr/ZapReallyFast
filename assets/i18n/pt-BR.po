@@ -4216,3 +4216,71 @@ msgstr "Atualizações"
 
 msgid "Take a photo"
 msgstr "Tirar uma foto"
+
+msgid "Loading communities"
+msgstr "Carregando comunidades"
+
+msgid "Fetching your WhatsApp Communities and subgroups…"
+msgstr "Buscando suas comunidades e os grupos delas no WhatsApp…"
+
+msgid "Communities you participate in on WhatsApp appear here."
+msgstr "As comunidades de que você participa no WhatsApp aparecem aqui."
+
+msgid "Try another community or group name."
+msgstr "Tente outro nome de comunidade ou grupo."
+
+msgid "Community"
+msgstr "Comunidade"
+
+msgid "View all"
+msgstr "Ver todos"
+
+msgid "Announcements"
+msgstr "Avisos"
+
+msgid "Not joined"
+msgstr "Você não participa"
+
+msgid "Back to communities"
+msgstr "Voltar para as comunidades"
+
+msgid "Choose a community on the left to inspect its announcements and groups."
+msgstr "Selecione uma comunidade à esquerda para ver os avisos e os grupos dela."
+
+msgid "Open Announcements"
+msgstr "Abrir avisos"
+
+msgid "Refreshing…"
+msgstr "Atualizando…"
+
+msgid "Refresh"
+msgstr "Atualizar"
+
+msgid "Groups you're in"
+msgstr "Grupos de que você participa"
+
+msgid "Groups you can join"
+msgstr "Grupos em que você pode entrar"
+
+msgid "Join"
+msgstr "Entrar"
+
+msgid "View community"
+msgstr "Ver comunidade"
+
+msgid "Other groups"
+msgstr "Outros grupos"
+
+msgid "{} group"
+msgid_plural "{} groups"
+msgstr[0] "{} grupo"
+msgstr[1] "{} grupos"
+
+msgid "Refresh communities"
+msgstr "Atualizar comunidades"
+
+msgid "Could not refresh communities: {error}"
+msgstr "Não foi possível atualizar as comunidades: {error}"
+
+msgid "Joined community group."
+msgstr "Você entrou no grupo da comunidade."

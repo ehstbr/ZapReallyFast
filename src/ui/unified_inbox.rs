@@ -373,7 +373,7 @@ fn row(app: &mut App, ui: &mut egui::Ui, key: &InboxChatId, compact: bool, heigh
     // Menu labels and availability use the owner without switching the visible account.
     let previous = std::mem::replace(&mut app.active, index);
     let first_menu_action = app.actions.len();
-    super::chats::show_row_menu(app, ui, &chat, &response);
+    super::chats::show_row_menu(app, &chat, &response);
     app.active = previous;
     if app.actions.len() > first_menu_action {
         let actions = app.actions.split_off(first_menu_action);

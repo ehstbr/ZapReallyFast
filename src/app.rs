@@ -3134,7 +3134,14 @@ impl App {
     /// Whether the main pane can show the open chat: on the chat list's
     /// page, and on the Calls tab beside its history.
     pub fn chat_view(&self) -> bool {
-        matches!(self.page, Page::Chats | Page::Calls | Page::Communities)
+        match self.page {
+            Page::Chats => true,
+            Page::Calls => self.call_picked(),
+            Page::Communities => {
+                self.community_chat.is_some() && self.community_chat == self.open_chat
+            }
+            _ => false,
+        }
     }
 
     /// Whether the open chat is the one picked from the Calls tab's history.
@@ -7016,6 +7023,9 @@ impl App {
         }
         self.emoji_start = None;
         self.mention_start = None;
+        if self.page == Page::Communities {
+            self.community_chat = Some(id.clone());
+        }
         self.set_open_chat(Some(id.clone()));
         // A picture changed on the phone shows without waiting out the
         // worker's cache, which holds one for a day (#1062).
@@ -8238,6 +8248,9 @@ impl App {
                     self.show_starred = false;
                 }
                 if page == Page::Communities {
+                    if self.page != page {
+                        self.community_chat = None;
+                    }
                     let global = self.global_inbox_selected();
                     let active = self.active;
                     for (index, account) in self.accounts.iter_mut().enumerate() {
@@ -8694,6 +8707,7 @@ impl App {
                 // A narrow window's Back from a picked call returns to the
                 // call history.
                 self.picked_call = None;
+                self.community_chat = None;
                 self.close_open_chat();
             }
             Action::SendText {
@@ -14837,6 +14851,22 @@ mod tests {
             "a narrow window opens the tab on its history, not the last picked chat"
         );
         assert_eq!(app.page, Page::Calls);
+    }
+
+    #[test]
+    fn switching_scope_hides_an_unrelated_chat_on_auxiliary_pages() {
+        for page in [Page::Communities, Page::Calls] {
+            let directory = tempfile::tempdir().unwrap();
+            let (mut app, _commands) = two_accounts(directory.path());
+            let ctx = egui::Context::default();
+            app.accounts[1].open_chat = Some("remembered".into());
+            app.apply(Action::Open(page), &ctx);
+            app.switch_account(&AccountId::parse("2").unwrap());
+            assert_eq!(app.open_chat.as_deref(), Some("remembered"));
+            assert!(!app.chat_view());
+            app.apply(Action::Open(Page::Chats), &ctx);
+            assert!(app.chat_view());
+        }
     }
 
     #[test]

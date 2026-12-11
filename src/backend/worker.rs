@@ -7001,7 +7001,7 @@ impl Worker {
         let compressed = lazy.compressed_bytes().clone();
         let parsed = tokio::task::spawn_blocking(move || parse_history(&compressed)).await;
         match parsed {
-            Ok(Ok(parsed)) => {
+            Ok(Ok((parsed, statuses))) => {
                 let (standalone, metadata, add_ons, parsed_pins) = parsed.chats.iter().fold(
                     (0, 0, 0, 0),
                     |(standalone, metadata, add_ons, pins), chat| {
@@ -7045,6 +7045,7 @@ impl Worker {
                     }
                 }
                 let filed = self.apply_history(parsed, !on_demand);
+                self.import_status_history(statuses);
                 if on_demand {
                     self.answer_older(filed, session.as_deref());
                 }
@@ -15806,7 +15807,7 @@ pub(super) async fn file_outbound(
 }
 
 /// Decodes a history chunk off the worker thread.
-fn parse_history(compressed: &[u8]) -> Result<ParsedHistory, String> {
+fn parse_history(compressed: &[u8]) -> Result<(ParsedHistory, Vec<wa::WebMessageInfo>), String> {
     let mut stream = HistorySyncStream::new(compressed, MAX_DECOMPRESSED);
     let mut chats = Vec::new();
     loop {
@@ -15828,12 +15829,12 @@ fn parse_history(compressed: &[u8]) -> Result<ParsedHistory, String> {
         .iter()
         .filter_map(|entry| Some((entry.lid_jid.clone()?, entry.pn_jid.clone()?)))
         .collect();
-    Ok(ParsedHistory {
+    Ok((ParsedHistory {
         chats,
         push_names,
         lids,
         stickers: remainder.recent_stickers,
-    })
+    }, remainder.status_v3_messages))
 }
 
 /// Gives a history row opened from an encrypted edit the edited body, as a
@@ -23275,6 +23276,28 @@ mod receipt_tests {
             });
             proto
         }
+    }
+
+    #[test]
+    fn synced_statuses_keep_live_posts_once_and_skip_expired_posts() {
+        let (mut worker, _events, _commands, _runtime) = worker();
+        let status = |id: &str, timestamp: i64| {
+            let entry = history_entry("status@broadcast", id, false, Some(PEER),
+                wa::Message::text("status"), Vec::new(), None);
+            let mut post = entry.message.as_option().unwrap().clone();
+            post.message_timestamp = Some(timestamp as u64);
+            post
+        };
+        let now = crate::util::now();
+        let live = status("live", now);
+        worker.import_status_history(vec![status("old", now - crate::model::STATUS_LIFE_SECS), live.clone()]);
+        worker.archive.mark_status_viewed("live").unwrap();
+        worker.import_status_history(vec![live]);
+        let posts = worker.archive.statuses().unwrap();
+        assert_eq!(posts.len(), 1);
+        assert_eq!(posts[0].id, "live");
+        assert_eq!(posts[0].sender, PEER);
+        assert!(posts[0].viewed);
     }
 
     /// A pin for everyone of the message "target".

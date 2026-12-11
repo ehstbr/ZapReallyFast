@@ -29112,11 +29112,11 @@ mod rail_tests {
         }
     }
 
-    /// Opening Calls keeps the open chat beside the history; picking a row
+    /// Opening Calls keeps the chat selection parked; picking a row
     /// opens that row's chat there, still on Calls. With no chat open the
     /// pane offers to start a call.
     #[test]
-    fn the_calls_tab_keeps_the_open_chat_beside_its_history() {
+    fn the_calls_tab_only_shows_a_chat_picked_from_its_history() {
         let (mut app, ctx) = open("chat", false);
         let chat = app.open_chat.clone().expect("a chat is open to start");
         let calls = destination_rect(&ctx, Destination::Calls);
@@ -29125,14 +29125,14 @@ mod rail_tests {
         assert!(Destination::Calls.lit(&app) && !Destination::Chats.lit(&app));
         assert_eq!(app.open_chat.as_deref(), Some(chat.as_str()));
         assert!(
-            conversation_header(&ctx).is_some(),
-            "the chat stays on the right"
+            conversation_header(&ctx).is_none(),
+            "the chat from the Chats tab stays hidden"
         );
         assert!(list_header(&ctx).is_some(), "the history is on the left");
 
         let (mut app, ctx) = open("calls-chat", false);
         let opened = app.open_chat.clone().unwrap();
-        assert!(conversation_header(&ctx).is_some());
+        assert!(conversation_header(&ctx).is_none());
         let other = app
             .call_log
             .iter()

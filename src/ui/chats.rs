@@ -2079,13 +2079,12 @@ fn row(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
     if response.clicked() {
         app.actions.push(Action::OpenChat(chat.id.clone()));
     }
-    show_row_menu(app, ui, chat, &response);
+    show_row_menu(app, chat, &response);
     response
 }
 
 pub(super) fn show_row_menu(
     app: &mut App,
-    ui: &mut egui::Ui,
     chat: &Chat,
     response: &egui::Response,
 ) {
@@ -2097,8 +2096,8 @@ pub(super) fn show_row_menu(
     #[cfg(any(test, feature = "demo"))]
     let menu = if app.open_chat_menu.as_deref() == Some(chat.id.as_str()) {
         let id = chat_menu_id(&chat.id);
-        if !egui::Popup::is_id_open(ui.ctx(), id) {
-            fastframe_ui::Menu::open_at(ui.ctx(), id, response.rect.left_top() + vec2(12.0, 8.0));
+        if !egui::Popup::is_id_open(&response.ctx, id) {
+            fastframe_ui::Menu::open_at(&response.ctx, id, response.rect.left_top() + vec2(12.0, 8.0));
         }
         menu.id(id)
     } else {

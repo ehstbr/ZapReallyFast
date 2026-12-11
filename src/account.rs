@@ -187,6 +187,8 @@ pub struct Account {
     pub communities_loading: bool,
     /// The community currently selected in the Communities tab.
     pub selected_community: Option<ChatId>,
+    /// Conversation explicitly opened from the Communities tab.
+    pub community_chat: Option<ChatId>,
     /// Search text in the Communities tab.
     pub communities_search: String,
     /// Subgroups whose join request is currently in flight.
@@ -344,6 +346,7 @@ impl Account {
             communities: Vec::new(),
             communities_loading: false,
             selected_community: None,
+            community_chat: None,
             communities_search: String::new(),
             joining_subgroups: HashSet::new(),
         }
