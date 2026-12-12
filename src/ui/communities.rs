@@ -704,7 +704,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         .cloned();
 
     let Some(community) = selected else {
-        widgets::empty_state(
+        widgets::centered_empty_state(
             ui,
             &palette,
             Icon::Users,

@@ -5655,3 +5655,6 @@ msgstr "Escolha uma conta"
 
 msgid "Could not load the video"
 msgstr "Não foi possível carregar o vídeo"
+
+msgid "Select a starred message to open it in the conversation."
+msgstr "Selecione uma mensagem com estrela para abri-la na conversa."

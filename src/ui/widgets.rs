@@ -1023,6 +1023,19 @@ pub fn menu_frame(palette: &Palette) -> egui::Frame {
 
 pub fn empty_state(ui: &mut Ui, palette: &Palette, icon: Icon, title: &str, body: &str) {
     ui.add_space(48.0);
+    empty_state_contents(ui, palette, icon, title, body);
+}
+
+pub fn centered_empty_state(ui: &mut Ui, palette: &Palette, icon: Icon, title: &str, body: &str) {
+    let width = ui.available_width().max(1.0);
+    let text_height = ui.painter().layout(body.to_owned(), theme::regular(13.5), palette.secondary, width).size().y;
+    let title_height = ui.painter().layout(title.to_owned(), theme::semibold(16.0), palette.text, width).size().y;
+    let height = 40.0 + 10.0 + title_height + text_height + 4.0 * ui.spacing().item_spacing.y;
+    ui.add_space(((ui.available_height() - height) * 0.5).max(0.0));
+    empty_state_contents(ui, palette, icon, title, body);
+}
+
+fn empty_state_contents(ui: &mut Ui, palette: &Palette, icon: Icon, title: &str, body: &str) {
     ui.vertical_centered(|ui| {
         theme::icon(ui, icon, 40.0, palette.dim);
         ui.add_space(8.0);

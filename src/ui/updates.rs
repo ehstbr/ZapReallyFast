@@ -327,7 +327,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         viewer(app, ui, &sender);
     } else {
         let palette = app.palette;
-        widgets::empty_state(
+        widgets::centered_empty_state(
             ui,
             &palette,
             Icon::CircleDashed,
@@ -613,7 +613,7 @@ fn post(
         Content::Video { caption, media, .. } => {
             ui.painter().rect_filled(card, radius, Color32::BLACK);
             let key = format!("status/{}/{}", app.account().id.as_str(), status.id);
-            let state_id = ui.id().with(&key);
+            let state_id = ui.scope_id().with(&key);
             let frame_nr = ui.ctx().cumulative_frame_nr();
             let path = media.path.as_deref().filter(|p| p.is_file());
             let ready = path.is_some();
@@ -631,7 +631,7 @@ fn post(
             if let Some(playback) = playback {
                 app.video.saw(&key);
                 if let Some(frame) = playback.frame {
-                    let size = frame.size_vec2();
+                    let size = frame.resolution_vec2();
                     let scale = (inner.width() / size.x).min(inner.height() / size.y);
                     let rect = Rect::from_center_size(inner.center(), size * scale);
                     egui::Image::new((frame.id(), rect.size())).paint_at(ui, rect);

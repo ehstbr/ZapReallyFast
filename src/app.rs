@@ -613,6 +613,7 @@ pub struct App {
     pub chat_lock_entry: String,
     pub chat_lock_confirm: String,
     pub chat_lock_error: bool,
+    picked_starred_chat: Option<ChatId>,
     status_playback: Option<(AccountId, String, usize, String)>,
     pub picker_account: Option<AccountId>,
     pub choosing_group_account: bool,
@@ -1719,6 +1720,7 @@ impl App {
             chat_lock_entry: String::new(),
             chat_lock_confirm: String::new(),
             chat_lock_error: false,
+            picked_starred_chat: None,
             status_playback: None,
             picker_account: None,
             choosing_group_account: false,
@@ -2150,6 +2152,7 @@ impl App {
 
     /// Drops App-owned pointers into the previous account's chats and media.
     fn clear_account_ui(&mut self) {
+        self.picked_starred_chat = None;
         self.invalidate_composer_undo();
         self.gif_request = self.gif_request.wrapping_add(1);
         self.gif_query.clear();
@@ -3141,7 +3144,8 @@ impl App {
     /// page, and on the Calls tab beside its history.
     pub fn chat_view(&self) -> bool {
         match self.page {
-            Page::Chats => true,
+            Page::Chats => !self.show_starred || (self.picked_starred_chat.is_some()
+                && self.picked_starred_chat == self.open_chat),
             Page::Calls => self.call_picked(),
             Page::Communities => {
                 self.community_chat.is_some() && self.community_chat == self.open_chat
@@ -7032,6 +7036,9 @@ impl App {
         if self.page == Page::Communities {
             self.community_chat = Some(id.clone());
         }
+        if self.show_starred {
+            self.picked_starred_chat = Some(id.clone());
+        }
         self.set_open_chat(Some(id.clone()));
         // A picture changed on the phone shows without waiting out the
         // worker's cache, which holds one for a day (#1062).
@@ -8420,6 +8427,7 @@ impl App {
                     self.show_starred = false;
                 }
                 self.settings.unified_inbox = scope.is_none();
+                self.picked_starred_chat = None;
                 if self.settings_window.is_none() {
                     self.settings_account = None;
                     self.settings_return_account = None;
@@ -8732,6 +8740,7 @@ impl App {
                 }
             }
             Action::CloseChat => {
+                self.picked_starred_chat = None;
                 // A narrow window's Back from a picked call returns to the
                 // call history.
                 self.picked_call = None;
@@ -10515,6 +10524,7 @@ impl App {
                 self.sidebar_visible = true;
                 self.show_all_unread = false;
                 self.show_starred = !self.show_starred;
+                self.picked_starred_chat = None;
                 if self.show_starred {
                     self.show_archived = false;
                     // The starred list takes the panel the folder held, and
@@ -25969,10 +25979,21 @@ mod tests {
     #[test]
     fn toggling_starred_opens_the_sidebar() {
         let mut app = app();
+        let ctx = egui::Context::default();
+        let chat = "15550007777@s.whatsapp.net";
+        app.chats.push(Chat::new(chat.into(), "Ada".into()));
+        app.open_chat(chat.into());
         app.sidebar_visible = false;
-        app.apply(Action::ToggleStarred, &egui::Context::default());
+        app.apply(Action::ToggleStarred, &ctx);
         assert!(app.show_starred);
         assert!(app.sidebar_visible);
+        assert!(!app.chat_view());
+        assert_eq!(app.open_chat.as_deref(), Some(chat));
+        app.apply(Action::OpenMessage { chat: chat.into(), message: "saved".into() }, &ctx);
+        assert!(app.chat_view());
+        app.apply(Action::ToggleStarred, &ctx);
+        app.apply(Action::ToggleStarred, &ctx);
+        assert!(!app.chat_view());
     }
 
     #[test]
