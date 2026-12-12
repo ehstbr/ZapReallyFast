@@ -1,0 +1,33 @@
+name: Publish verified Debian package
+on:
+  push:
+    branches: [release/promote-edbd549]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ehstbr/ZapReallyFast
+      REVISION: edbd549586cc7c729234c58f067416b807de93ce
+      TAG: v0.21.3-zapreallyfast.2
+    steps:
+      - name: Verify and publish the existing build
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/48976090794" | jq -e --arg sha "$REVISION" '.head_sha == $sha and .conclusion == "success"'
+          gh api "repos/$GH_REPO/actions/artifacts/16619418602/zip" > package.zip
+          echo 'b0b71c193128bfdef09b70c69cfef1880bc7cf9efd95869c1b22dd2c8c7ab753  package.zip' | sha256sum -c
+          deb="zapreallyfast_0.21.3+zapreallyfast.${REVISION:0:12}_amd64.deb"
+          unzip package.zip "$deb" SHA256SUMS SOURCE_COMMIT
+          test "$(cat SOURCE_COMMIT)" = "$REVISION"
+          sha256sum -c SHA256SUMS
+          test "$(dpkg-deb -f "$deb" Package)" = zapreallyfast
+          test "$(dpkg-deb -f "$deb" Architecture)" = amd64
+          gh release create "$TAG" "$deb" SHA256SUMS --target "$REVISION" --draft --title 'ZapReallyFast 0.21.3 — revisão 2' --notes 'Esta revisão para Debian e Ubuntu (amd64) traz busca por pessoa em Atualizações, alinha os filtros de contas com as outras abas e simplifica o cabeçalho de mensagens com estrela.
+
+          Baixe o pacote .deb e o arquivo SHA256SUMS na mesma pasta. Execute `sha256sum -c SHA256SUMS` para verificar o download.'
+          gh release edit "$TAG" --draft=false --latest
