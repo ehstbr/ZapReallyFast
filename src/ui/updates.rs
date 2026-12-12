@@ -138,6 +138,7 @@ pub fn row_id(sender: &str) -> egui::Id {
 /// The list pane under the header: one row per poster.
 pub fn list(app: &mut App, ui: &mut egui::Ui) {
     let unified = app.global_inbox_selected();
+    let query = crate::util::search_key(app.updates_search.trim());
     let mut loaded = true;
     let mut rows = Vec::new();
     for (index, account) in app.accounts.iter().enumerate() {
@@ -146,7 +147,11 @@ pub fn list(app: &mut App, ui: &mut egui::Ui) {
         }
         loaded &= account.statuses_loaded;
         schedule_expiry(ui.ctx(), &account.statuses);
-        rows.extend(grouped(&account.statuses).into_iter().map(|group| (index, group)));
+        rows.extend(grouped(&account.statuses).into_iter().filter(|group| {
+            query.is_empty()
+                || crate::util::search_matches(&crate::util::search_key(&group.name), &query)
+                || (group.ours() && crate::util::search_matches(&crate::util::search_key(&group.title(app.locale)), &query))
+        }).map(|group| (index, group)));
     }
     if unified {
         rows.sort_by_key(|(_, group)| std::cmp::Reverse((group.ours(), group.latest())));
@@ -158,7 +163,9 @@ pub fn list(app: &mut App, ui: &mut egui::Ui) {
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             if rows.is_empty() {
-                let (title, body) = if loaded {
+                let (title, body) = if loaded && !query.is_empty() {
+                    (gettext(app.locale, "No results"), gettext(app.locale, "Try another name."))
+                } else if loaded {
                     (gettext(app.locale, "No updates"), gettext(app.locale,
                         "Status updates from your contacts, and the ones you post, appear here for 24 hours."))
                 } else {

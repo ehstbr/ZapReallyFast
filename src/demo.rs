@@ -29093,7 +29093,7 @@ mod rail_tests {
     }
 
     /// The list header keeps only New chat and Hide the chat list beside its
-    /// title; the starred messages' header has only Back and its title, and
+    /// title; the starred messages' header has only its title, and
     /// the Calls tab's only New call.
     #[test]
     fn the_list_header_has_only_its_own_buttons() {
@@ -29112,7 +29112,7 @@ mod rail_tests {
             let (_app, ctx) = open("chat", macos);
             assert_eq!(in_header(&ctx), [Stop::NewChat, Stop::Sidebar], "{macos}");
             let (_app, ctx) = open("starred", macos);
-            assert_eq!(in_header(&ctx), [Stop::Back], "{macos}");
+            assert!(in_header(&ctx).is_empty(), "{macos}");
             let (_app, ctx) = open("calls", macos);
             assert_eq!(in_header(&ctx), [Stop::NewChat], "{macos}: New call");
         }

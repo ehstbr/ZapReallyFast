@@ -25,10 +25,6 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 .inner_margin(Margin::ZERO),
         );
     let response = panel.show(ui, |ui| {
-        // With no search under it, the Updates header meets its rows.
-        if app.page == Page::Updates {
-            ui.spacing_mut().item_spacing.y = 0.0;
-        }
         header(app, ui);
         body(app, ui);
     });
@@ -201,20 +197,7 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
                             palette.text,
                             buttons_width,
                         );
-                    } else if app.page != Page::Calls && app.show_starred {
-                        if theme::icon_button(
-                            ui,
-                            Icon::ArrowLeft,
-                            18.0,
-                            palette.secondary,
-                            palette.text,
-                            &crate::i18n::gettext(app.locale, "Back to chats"),
-                        )
-                        .tab_stop(Stop::Back)
-                        .clicked()
-                        {
-                            app.actions.push(Action::ToggleStarred);
-                        }
+                    } else if app.page == Page::Chats && app.show_starred {
                         header_title(
                             ui,
                             crate::i18n::gettext(app.locale, "Starred").as_ref(),
@@ -270,12 +253,7 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
             ui.ctx()
                 .data_mut(|data| data.insert_temp(header_row_id(), row.response.rect));
 
-            // Updates and every account's unread chats have no search or
-            // chips: the header ends with its row, as tall as the chat
-            // header beside it, and the rows start under it.
-            if app.page == Page::Updates && app.can_select_global_inbox() {
-                super::unified_inbox::scope_bar(app, ui);
-            } else if app.page != Page::Updates && !every_accounts_unread(app) {
+            if !every_accounts_unread(app) {
                 ui.add_space(6.0);
                 search_and_filters(app, ui);
             }
@@ -335,6 +313,20 @@ fn search_and_filters(app: &mut App, ui: &mut egui::Ui) {
     let palette = app.palette;
     let width = ui.available_width();
     super::unified_inbox::scope_bar(app, ui);
+    if app.page == Page::Updates {
+        let locale = app.locale;
+        widgets::search_field(
+            ui,
+            locale,
+            &palette,
+            egui::Id::unique("updates-search"),
+            &mut app.updates_search,
+            crate::i18n::gettext(locale, "Search by person").as_ref(),
+            width,
+        )
+        .tab_stop(Stop::Search);
+        return;
+    }
     if app.page == Page::Communities {
         let mut text = app.communities_search.clone();
         let hint = crate::i18n::gettext(app.locale, "Search communities or groups");
@@ -643,20 +635,7 @@ fn macos_header(app: &mut App, ui: &mut egui::Ui) {
                         palette.text,
                         header_buttons_width(ui, &buttons),
                     );
-                } else if app.page != Page::Calls && app.show_starred {
-                    if theme::icon_button(
-                        ui,
-                        Icon::ArrowLeft,
-                        18.0,
-                        palette.secondary,
-                        palette.text,
-                        &crate::i18n::gettext(app.locale, "Back to chats"),
-                    )
-                    .tab_stop(Stop::Back)
-                    .clicked()
-                    {
-                        app.actions.push(Action::ToggleStarred);
-                    }
+                } else if app.page == Page::Chats && app.show_starred {
                     header_title(
                         ui,
                         crate::i18n::gettext(app.locale, "Starred").as_ref(),
@@ -709,12 +688,7 @@ fn macos_header(app: &mut App, ui: &mut egui::Ui) {
             });
             ui.ctx()
                 .data_mut(|data| data.insert_temp(header_row_id(), row.response.rect));
-            // Updates and every account's unread chats have no search or
-            // chips: the header ends with its row, as tall as the chat
-            // header beside it, and the rows start under it.
-            if app.page == Page::Updates && app.can_select_global_inbox() {
-                super::unified_inbox::scope_bar(app, ui);
-            } else if app.page != Page::Updates && !every_accounts_unread(app) {
+            if !every_accounts_unread(app) {
                 ui.add_space(6.0);
                 search_and_filters(app, ui);
             }
