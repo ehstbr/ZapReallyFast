@@ -4735,6 +4735,7 @@ impl Worker {
                 // A call that rang here is filed as it ends, under its own chat (a group call's
                 // under its group); the notice is filed only for a call this device never rang.
                 if !self.call_resolved(&call.call_id, None) {
+                    self.resolve_lid_chat(&call.from).await;
                     self.missed_call_entry(call);
                 }
             }
@@ -10809,6 +10810,8 @@ impl Worker {
         mentions: Vec<String>,
         preview: Option<crate::model::ComposedPreview>,
     ) {
+        // A send can be queued while the window still shows a caller by privacy id.
+        let chat = self.canonical_str(&chat);
         let (context, shown) = match self.quote_target(&chat, quoting.as_ref()) {
             Ok(Some((context, shown))) => (Some(context), Some(shown)),
             Ok(None) => (None, None),

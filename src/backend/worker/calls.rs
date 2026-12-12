@@ -207,6 +207,7 @@ impl Worker {
     /// `Jid` that reaches the window is: a privacy id becomes the phone number once it is known. Our
     /// own entry on the roster is left out, since the call screen draws the others.
     fn canonical_call(&self, mut update: CallUpdate) -> CallUpdate {
+        update.chat = self.canonical_str(&update.chat);
         if let Some(group) = update.group.as_mut() {
             group.caller = group.caller.as_deref().map(|id| self.canonical_str(id));
             for person in &mut group.participants {
@@ -822,11 +823,12 @@ impl Worker {
         };
         let call = &runtime.call;
         let sender = self.canonical(&incoming.from);
+        let chat = self.canonical_str(call.chat());
         call.phase() == calls::CallPhase::Incoming
             && call.answerable()
             && !call.is_group()
-            && self.canonical(call_creator) == call.chat()
-            && sender != call.chat()
+            && self.canonical(call_creator) == chat
+            && sender != chat
             && sender != self.me()
     }
 
@@ -933,6 +935,9 @@ impl Worker {
         // WhatsApp, not even while another call is up here, since a refusal could stop the phone
         // ringing; the window only says who is calling and to answer there.
         let group = calls::offer_is_group(incoming);
+        if !group {
+            self.resolve_lid_chat(&incoming.from).await;
+        }
         if group && !calls::group_calls_enabled() {
             self.ring_on_phone_only(incoming);
             return;
@@ -1649,7 +1654,7 @@ mod tests {
 
     #[tokio::test]
     async fn uncallable_from_another_device_keeps_the_offer_until_the_caller_ends_it() {
-        let (mut worker, _events, _, _) = super::super::receipt_tests::worker();
+        let (mut worker, events, _, _) = super::super::receipt_tests::worker();
         let creator: Jid = "123456789@lid".parse().unwrap();
         let id = "ring-test";
         let stanza = |from: Jid, action| {
@@ -1676,6 +1681,8 @@ mod tests {
         );
         let call = Call::ringing(worker.canonical(&creator), Box::new(offer), false);
         worker.call = Some(CallRuntime::new(call, None));
+        // A first message identifies the caller while their first call is still ringing.
+        worker.learn_lid("123456789", "15550002222");
         let reject = CallAction::Reject {
             call_id: id.to_owned(),
             call_creator: creator.clone(),
@@ -1699,6 +1706,14 @@ mod tests {
         };
         worker.call_signaling(&stanza(creator, end)).await;
         assert!(worker.call.is_none());
+        let phone = "15550002222@s.whatsapp.net";
+        assert!(events.try_iter().any(|event| {
+            matches!(event, Event::Call(update) if !update.phase.is_live() && update.chat == phone)
+        }));
+        let log = worker.archive.call_log(10).unwrap();
+        assert_eq!(log.len(), 1);
+        assert_eq!(log[0].chat, phone);
+        assert!(worker.archive.chat("123456789@lid").unwrap().is_none());
     }
 
     /// A call that rang here and whose end never arrived must not keep the account busy: the next

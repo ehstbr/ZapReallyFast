@@ -4234,7 +4234,24 @@ impl App {
                     && let Some(Dialog::ConfirmBlock { chat, .. }) = &mut self.dialog
                     && chat == &from
                 {
-                    *chat = to;
+                    chat.clone_from(&to);
+                }
+                // The archive has already moved this history. Keep the composer
+                // in place and load the transcript under its new address.
+                self.conversations.remove(&from);
+                if self.open_chat.as_deref() == Some(from.as_str()) {
+                    self.open_chat = Some(to.clone());
+                    if let Some(history) = self.conversations.get_mut(&to) {
+                        history.requested = false;
+                    }
+                }
+                if !self.events_hidden && self.settings.last_chat.as_deref() == Some(from.as_str()) {
+                    self.settings.last_chat = Some(to.clone());
+                    self.mark_settings_dirty();
+                }
+                if self.account().settings.last_chat.as_deref() == Some(from.as_str()) {
+                    self.account_mut().settings.last_chat = Some(to);
+                    self.account_mut().mark_settings_dirty();
                 }
                 self.blocklist = state;
                 self.apply_backend_event(Event::Chats(chats), live);
@@ -16118,6 +16135,28 @@ mod tests {
         app.apply(Action::CloseDialog, &ctx);
         assert_eq!(app.dialog, Some(Dialog::BlockedContacts));
         assert!(commands.try_recv().is_err(), "cancel sends nothing");
+    }
+
+    #[test]
+    fn an_open_callers_chat_keeps_its_composer_when_the_phone_is_learned() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut app = App::headless(AppDirs::under(directory.path()), Settings::default()).0;
+        let lid = "200000000000001@lid";
+        let phone = "15550002222@s.whatsapp.net";
+        app.open_chat = Some(lid.into());
+        app.composer = "Resposta em andamento".into();
+        app.apply_backend_event(
+            Event::BlocklistMapped {
+                from: lid.into(),
+                to: phone.into(),
+                chats: vec![Chat::new(phone.into(), "Contact".into())],
+                state: app.blocklist.clone(),
+            },
+            true,
+        );
+        assert_eq!(app.open_chat.as_deref(), Some(phone));
+        assert_eq!(app.composer, "Resposta em andamento");
+        assert!(app.conversations[phone].requested);
     }
 
     #[test]
