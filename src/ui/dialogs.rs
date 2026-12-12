@@ -488,6 +488,16 @@ fn confirm_lock_chat(app: &mut App, ui: &mut egui::Ui, id: &str) {
 }
 
 fn picker_accounts(app: &mut App, ui: &mut egui::Ui, allow_all: bool) {
+    // A single linked account is the only possible destination, including
+    // when a dialog was opened directly or another account was unlinked.
+    let mut linked = app.accounts.iter().filter(|account| account.is_linked());
+    if let Some(only) = linked.next()
+        && linked.next().is_none()
+        && app.picker_account.as_ref() != Some(&only.id)
+    {
+        app.picker_account = Some(only.id.clone());
+        app.new_contact_to_phone = only.settings.save_contacts_to_phone;
+    }
     let palette = app.palette;
     let locale = app.locale;
     ui.horizontal_wrapped(|ui| {
