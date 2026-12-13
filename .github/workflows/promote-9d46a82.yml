@@ -1,0 +1,34 @@
+name: Publish verified build 34
+on:
+  push:
+    branches: [release/promote-9d46a82]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ehstbr/ZapReallyFast
+      REVISION: 9d46a826faad4edc24ff4258bdf16f82aac7b152
+      TAG: v0.21.3-zapreallyfast.3
+    steps:
+      - name: Verify build 34 and publish its Debian package
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/49041565887" | jq -e --arg sha "$REVISION" '.head_sha == $sha and .conclusion == "success"'
+          gh api "repos/$GH_REPO/actions/artifacts/16648745344/zip" > package.zip
+          echo '9690eed81063e1107a7e7e27c63ea17a5484642cfbeec13382847d5a5c5308dd  package.zip' | sha256sum -c
+          deb="zapreallyfast_0.21.3+zapreallyfast.${REVISION:0:12}_amd64.deb"
+          unzip package.zip "$deb" SHA256SUMS SOURCE_COMMIT
+          test "$(cat SOURCE_COMMIT)" = "$REVISION"
+          sha256sum -c SHA256SUMS
+          test "$(dpkg-deb -f "$deb" Package)" = zapreallyfast
+          test "$(dpkg-deb -f "$deb" Architecture)" = amd64
+          gh release create "$TAG" "$deb" SHA256SUMS --target "$REVISION" --draft --title 'ZapReallyFast 0.21.3 — revisão 3' --notes 'Quando o primeiro contato é uma ligação e o WhatsApp informa o telefone depois, o ZapReallyFast mantém a conversa aberta e preserva o texto em edição. O registro da chamada e as próximas respostas passam a usar o telefone identificado.
+
+          Pacote para Debian e Ubuntu (amd64), gerado pela build #34. Para conferir o download, coloque o .deb e o arquivo SHA256SUMS na mesma pasta e execute `sha256sum -c SHA256SUMS`.'
+          gh release edit "$TAG" --draft=false --latest
+          gh api "repos/$GH_REPO/releases/latest" | jq -e --arg tag "$TAG" --arg deb "$deb" --arg digest "sha256:$(sha256sum "$deb" | cut -d' ' -f1)" '.tag_name == $tag and (.draft == false) and any(.assets[]; .name == $deb and .digest == $digest) and any(.assets[]; .name == "SHA256SUMS")'
